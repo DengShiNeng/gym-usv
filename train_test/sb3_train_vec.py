@@ -1,13 +1,25 @@
+import sys
 import os
-import gymnasium as gym
+
+# 获取项目根目录（脚本的上级目录）
+script_dir = os.path.dirname(os.path.abspath(__file__))
+project_root = os.path.dirname(script_dir)  # /home/cheng/Desktop/gym-usv
+
+# 强制插入到 sys.path 最前面
+if project_root not in sys.path:
+    sys.path.insert(0, project_root)
+    print(f"[DEBUG] Added {project_root} to sys.path")
+
+# 现在导入 gym_usv
+import gym_usv
 from stable_baselines3 import PPO, SAC
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
 import wandb
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.vec_env import VecFrameStack, VecVideoRecorder
-from gymnasium.wrappers.record_video import capped_cubic_video_schedule
-import gym_usv
+# from gymnasium.wrappers.record_video import capped_cubic_video_schedule
+import gymnasium as gym
 from torch import nn
 from wandb_callback import WandbCallback
 from config import config_sac, config_ppo

@@ -6,15 +6,19 @@ Adaptive Sliding Mode Controller to train guidance
 laws on the OpenAI Gym library.
 """
 
-import gym
-from gym import error, spaces, utils
-from gym.utils import seeding
+import gymnasium as gym
+from gymnasium import error, spaces, utils
+from gymnasium.utils import seeding
 import numpy as np
 
 class UsvAsmcEnv(gym.Env):
-    metadata = {'render.modes': ['human', 'rgb-array'], 'render_fps': 30}
+    # metadata = {'render.modes': ['human', 'rgb-array'], 'render_fps': 30}
+    metadata = {'render_modes': ['human', 'rgb_array'], 'render_fps': 30} # 修正点：改为下划线
 
-    def __init__(self):
+    # def __init__(self):
+    def __init__(self, render_mode=None): # 增加 render_mode 参数
+        super().__init__()
+        self.render_mode = render_mode
 
         self.integral_step = 0.01
         self.min_speed = 0.3
@@ -97,6 +101,12 @@ class UsvAsmcEnv(gym.Env):
 
 
     def step(self, action):
+
+        # === 核心修复：将输入的数组动作转为标量数字 ===
+        if isinstance(action, np.ndarray):
+            action = action.item() 
+        # =========================================
+
         state = self.state
         velocity = self.velocity
         position = self.position
@@ -184,6 +194,11 @@ class UsvAsmcEnv(gym.Env):
         Tstbd = np.where(np.greater(Tstbd, 36.5), 36.5, Tstbd)
         Tstbd = np.where(np.less(Tstbd, -30), -30, Tstbd)
 
+        # === 核心修复点：强制转换为标量 ===
+        Tport = float(Tport) 
+        Tstbd = float(Tstbd)
+        # =================================
+
         M = np.array([[self.m - self.X_u_dot, 0, 0],
                       [0, self.m - self.Y_v_dot, 0 - self.Y_r_dot],
                       [0, 0 - self.N_v_dot, self.Iz - self.N_r_dot]])
@@ -231,115 +246,276 @@ class UsvAsmcEnv(gym.Env):
         psi_ak = psi - ak
         psi_ak = np.where(np.greater(np.abs(psi_ak), np.pi), (np.sign(psi_ak))*(np.abs(psi_ak)-2*np.pi), psi_ak)
 
-        ye = -(eta[0] - x_0)*np.math.sin(ak) + (eta[1] - y_0)*np.math.cos(ak)
+        # ... 前面计算 ye 的代码 ...
+        ye = -(eta[0] - x_0)*np.sin(ak) + (eta[1] - y_0)*np.cos(ak)
         ye_abs = np.abs(ye)
 
-        reward = self.compute_reward(ye_abs, psi_ak, action_dot)
-
+        # 1. 【补全缺失变量】计算 v_ak，否则 self.state 会报错
         u_ak, v_ak = self.body_to_path(upsilon[0], upsilon[1], psi_ak)
 
-        if ye_abs > self.max_ye or np.abs(eta[0]) > self.max_x:
-            done = True
-            reward = -1
-        else:
-            done = False
+        # 2. 【核心修复】计算基础奖励 (调用类内部定义的 compute_reward)
+        # 必须在 return 之前给 reward 赋值
+        current_reward = self.compute_reward(ye_abs, psi_ak, action_dot)
 
+        # 3. 判定 Terminated 并更新 reward
+        if ye_abs > self.max_ye or np.abs(eta[0]) > self.max_x:
+            terminated = True
+            reward = -1.0  # 失败惩罚
+        else:
+            terminated = False
+            reward = float(current_reward) # 正常行驶奖励，强制转为标量
+
+        truncated = False
+
+        # 更新状态记录 (确保所有变量如 v_ak 已经定义)
         self.state = np.array([upsilon[0], v_ak, upsilon[2], ye, psi_ak, action_last], dtype=np.float32)
+        
+        # ... 更新 self.velocity, self.position, self.aux_vars ...
         self.velocity = np.array([upsilon[0], upsilon[1], upsilon[2]], dtype=np.float32)
         self.position = np.array([eta[0], eta[1], psi], dtype=np.float32)
         self.aux_vars = np.array([e_u_int, Ka_u, Ka_psi], dtype=np.float32)
-        self.last = np.array([eta_dot_last[0], eta_dot_last[1], eta_dot_last[2], upsilon_dot_last[0], upsilon_dot_last[1], upsilon_dot_last[2], e_u_last, Ka_dot_u_last, Ka_dot_psi_last], dtype=np.float32)
 
-        state = self.state.reshape(self.observation_space.shape[0]).astype(np.float32)
+        # 4. 【关键更新】更新 e_u_last，否则积分逻辑会出问题
+        e_u_last = e_u 
+        self.last = np.array([eta_dot_last[0], eta_dot_last[1], eta_dot_last[2], 
+                             upsilon_dot_last[0], upsilon_dot_last[1], upsilon_dot_last[2], 
+                             e_u_last, Ka_dot_u_last, Ka_dot_psi_last], dtype=np.float32)
 
-        return state, reward, done, {}
+        obs = self.state.reshape(self.observation_space.shape[0]).astype(np.float32)
+        info = {} 
+
+        return obs, reward, terminated, truncated, info
+
+        # ye_abs = np.abs(ye)
+
+        # reward = self.compute_reward(ye_abs, psi_ak, action_dot)
+
+        # u_ak, v_ak = self.body_to_path(upsilon[0], upsilon[1], psi_ak)
+
+        # if ye_abs > self.max_ye or np.abs(eta[0]) > self.max_x:
+        #     done = True
+        #     reward = -1
+        # else:
+        #     done = False
+
+        # self.state = np.array([upsilon[0], v_ak, upsilon[2], ye, psi_ak, action_last], dtype=np.float32)
+        # self.velocity = np.array([upsilon[0], upsilon[1], upsilon[2]], dtype=np.float32)
+        # self.position = np.array([eta[0], eta[1], psi], dtype=np.float32)
+        # self.aux_vars = np.array([e_u_int, Ka_u, Ka_psi], dtype=np.float32)
+        # self.last = np.array([eta_dot_last[0], eta_dot_last[1], eta_dot_last[2], upsilon_dot_last[0], upsilon_dot_last[1], upsilon_dot_last[2], e_u_last, Ka_dot_u_last, Ka_dot_psi_last], dtype=np.float32)
+
+        # state = self.state.reshape(self.observation_space.shape[0]).astype(np.float32)
+
+        # return state, reward, done, {}
 
 
-    def reset(self):
-
-        x = np.random.uniform(low=-2.5, high=2.5)
-        y = np.random.uniform(low=-2.5, high=2.5)
-        psi = np.random.uniform(low=-np.pi, high=np.pi)
-        eta = np.array([x, y])
+    def reset(self, seed=None, options=None):
+        # 核心修复：调用 super().reset
+        super().reset(seed=seed)
+        
+        # 使用 self.np_random 代替 np.random 保证随机种子可控
+        x = self.np_random.uniform(low=-2.5, high=2.5)
+        y = self.np_random.uniform(low=-2.5, high=2.5)
+        psi = self.np_random.uniform(low=-np.pi, high=np.pi)
+        
+        # ... [此处初始化 upsilon, eta_dot_last 等变量，与你原逻辑一致] ...
         upsilon = np.array([0.,0.,0.])
         eta_dot_last = np.array([0.,0.,0.])
         upsilon_dot_last = np.array([0.,0.,0.])
-        e_u_int = 0.
-        Ka_u = 0.
-        Ka_psi = 0.
-        e_u_last = 0.
-        Ka_dot_u_last = 0.
-        Ka_dot_psi_last = 0.
-        action_last = 0.
+        e_u_int = Ka_u = Ka_psi = e_u_last = Ka_dot_u_last = Ka_dot_psi_last = action_last = 0.
 
-        x_0 = np.random.uniform(low=-2.5, high=2.5)
-        y_0 = np.random.uniform(low=-2.5, high=2.5)
-        x_d = np.random.uniform(low=15, high=30)
+        x_0 = self.np_random.uniform(low=-2.5, high=2.5)
+        y_0 = self.np_random.uniform(low=-2.5, high=2.5)
+        x_d = self.np_random.uniform(low=15, high=30)
         y_d = y_0
-        desired_speed = np.random.uniform(low=1.4, high=2.4)
+        desired_speed = self.np_random.uniform(low=1.4, high=2.4)
 
-        ak = np.math.atan2(y_d-y_0,x_d-x_0)
-        ak = np.float32(ak)
-
+        ak = np.arctan2(y_d-y_0, x_d-x_0)
         psi_ak = psi - ak
         psi_ak = np.where(np.greater(np.abs(psi_ak), np.pi), np.sign(psi_ak)*(np.abs(psi_ak)-2*np.pi), psi_ak)
-        psi_ak = np.float32(psi_ak)
-        ye = -(x - x_0)*np.math.sin(ak) + (y - y_0)*np.math.cos(ak)
+        ye = -(x - x_0)*np.sin(ak) + (y - y_0)*np.cos(ak)
 
         u_ak, v_ak = self.body_to_path(upsilon[0], upsilon[1], psi_ak)
 
         self.state = np.array([upsilon[0], v_ak, upsilon[2], ye, psi_ak, action_last])
         self.velocity = np.array([upsilon[0], upsilon[1], upsilon[2]])
-        self.position = np.array([eta[0], eta[1], psi])
+        self.position = np.array([x, y, psi]) # 修正：使用生成的随机值
         self.aux_vars = np.array([e_u_int, Ka_u, Ka_psi])
-        self.last = np.array([eta_dot_last[0], eta_dot_last[1], eta_dot_last[2], upsilon_dot_last[0], upsilon_dot_last[1], upsilon_dot_last[2], e_u_last, Ka_dot_u_last, Ka_dot_psi_last])
+        self.last = np.array([eta_dot_last[0], eta_dot_last[1], eta_dot_last[2], 
+                             upsilon_dot_last[0], upsilon_dot_last[1], upsilon_dot_last[2], 
+                             e_u_last, Ka_dot_u_last, Ka_dot_psi_last])
         self.target = np.array([x_0, y_0, desired_speed, ak, x_d, y_d])
 
-        state = self.state.reshape(self.observation_space.shape[0]).astype(np.float32)
+        obs = self.state.reshape(self.observation_space.shape[0]).astype(np.float32)
+        info = {}
 
-        return state
+        # 核心修复：返回 (obs, info)
+        return obs, info
+    
+    # def reset(self):
 
+    #     x = np.random.uniform(low=-2.5, high=2.5)
+    #     y = np.random.uniform(low=-2.5, high=2.5)
+    #     psi = np.random.uniform(low=-np.pi, high=np.pi)
+    #     eta = np.array([x, y])
+    #     upsilon = np.array([0.,0.,0.])
+    #     eta_dot_last = np.array([0.,0.,0.])
+    #     upsilon_dot_last = np.array([0.,0.,0.])
+    #     e_u_int = 0.
+    #     Ka_u = 0.
+    #     Ka_psi = 0.
+    #     e_u_last = 0.
+    #     Ka_dot_u_last = 0.
+    #     Ka_dot_psi_last = 0.
+    #     action_last = 0.
 
-    def render(self, mode='human'):
-        screen_width = 400
-        screen_height = 800
+    #     x_0 = np.random.uniform(low=-2.5, high=2.5)
+    #     y_0 = np.random.uniform(low=-2.5, high=2.5)
+    #     x_d = np.random.uniform(low=15, high=30)
+    #     y_d = y_0
+    #     desired_speed = np.random.uniform(low=1.4, high=2.4)
 
-        world_width = self.max_y - self.min_y
-        scale = screen_width / world_width
-        boat_width = 15
-        boat_height = 20
+    #     ak = np.math.atan2(y_d-y_0,x_d-x_0)
+    #     ak = np.float32(ak)
 
-        if self.viewer is None:
-            from gym.envs.classic_control import rendering
-            self.viewer = rendering.Viewer(screen_width, screen_height)
+    #     psi_ak = psi - ak
+    #     psi_ak = np.where(np.greater(np.abs(psi_ak), np.pi), np.sign(psi_ak)*(np.abs(psi_ak)-2*np.pi), psi_ak)
+    #     psi_ak = np.float32(psi_ak)
+    #     ye = -(x - x_0)*np.math.sin(ak) + (y - y_0)*np.math.cos(ak)
 
-            clearance = 10
-            l, r, t, b = -boat_width/2, boat_width/2, boat_height, 0
-            boat = rendering.FilledPolygon([(l,b), (l,t), (r,t), (r,b)])
-            boat.add_attr(rendering.Transform(translation=(0, clearance)))
-            self.boat_trans = rendering.Transform()
-            boat.add_attr(self.boat_trans)
-            self.viewer.add_geom(boat)
+    #     u_ak, v_ak = self.body_to_path(upsilon[0], upsilon[1], psi_ak)
 
-        x_0 = (self.target[0] - self.min_x)*scale
-        y_0 = (self.target[1] - self.min_y)*scale
-        x_d = (self.target[4] - self.min_x)*scale
-        y_d = (self.target[5] - self.min_y)*scale
-        start = (y_0, x_0)
-        end = (y_d, x_d)
+    #     self.state = np.array([upsilon[0], v_ak, upsilon[2], ye, psi_ak, action_last])
+    #     self.velocity = np.array([upsilon[0], upsilon[1], upsilon[2]])
+    #     self.position = np.array([eta[0], eta[1], psi])
+    #     self.aux_vars = np.array([e_u_int, Ka_u, Ka_psi])
+    #     self.last = np.array([eta_dot_last[0], eta_dot_last[1], eta_dot_last[2], upsilon_dot_last[0], upsilon_dot_last[1], upsilon_dot_last[2], e_u_last, Ka_dot_u_last, Ka_dot_psi_last])
+    #     self.target = np.array([x_0, y_0, desired_speed, ak, x_d, y_d])
 
-        self.viewer.draw_line(start, end)
+    #     state = self.state.reshape(self.observation_space.shape[0]).astype(np.float32)
 
-        x = self.position[0]
-        y = self.position[1]
-        psi = self.position[2]
+    #     return state
 
-        self.boat_trans.set_translation((y-self.min_y)*scale, (x-self.min_x)*scale)
-        self.boat_trans.set_rotation(-psi)
+    def render(self):
+        import pygame
+        from pygame import gfxdraw
 
-        self.viewer.draw_line(start, end)
+        if self.render_mode is None:
+            return
 
-        return self.viewer.render()
+        screen_width = 800
+        screen_height = 400 # 宽度拉长一点，方便看小船航行
+
+        # 1. 初始化 Pygame 窗口
+        if self.screen is None:
+            pygame.init()
+            if self.render_mode == "human":
+                pygame.display.init()
+                self.screen = pygame.display.set_mode((screen_width, screen_height))
+            else: # rgb_array
+                self.screen = pygame.Surface((screen_width, screen_height))
+        
+        if self.clock is None:
+            self.clock = pygame.time.Clock()
+
+        # 2. 坐标转换逻辑 (根据你的世界坐标范围进行缩放)
+        world_width = self.max_x - self.min_x
+        world_height = self.max_y - self.min_y
+        scale_x = screen_width / world_width
+        scale_y = screen_height / world_height
+
+        def to_pygame(x, y):
+            # 将世界坐标 (x, y) 映射到屏幕 (px, py)
+            px = int((x - self.min_x) * scale_x)
+            py = int((y - self.min_y) * scale_y)
+            # Pygame y轴向下，所以要做个镜像翻转
+            return (px, screen_height - py)
+
+        # 3. 绘图
+        canvas = pygame.Surface((screen_width, screen_height))
+        canvas.fill((200, 230, 255)) # 浅蓝色背景（代表水面）
+
+        # 绘制目标路径 (直线)
+        start_p = to_pygame(self.target[0], self.target[1])
+        end_p = to_pygame(self.target[4], self.target[5])
+        pygame.draw.line(canvas, (255, 255, 255), start_p, end_p, 2) # 白色航线
+
+        # 绘制小船
+        boat_x, boat_y = self.position[0], self.position[1]
+        boat_psi = self.position[2]
+        boat_center = to_pygame(boat_x, boat_y)
+
+        # 创建一个小船的多边形 (尖头朝前)
+        b_l, b_w = 20, 10
+        # 定义相对于中心点的四个顶点
+        pts = [
+            (b_l, 0),          # 船头
+            (-b_l/2, b_w),     # 左后
+            (-b_l/2, -b_w)     # 右后
+        ]
+        
+        # 旋转多边形
+        rotated_pts = []
+        for pt in pts:
+            # 旋转矩阵计算 (注意：Pygame 坐标系与数学角度的对应)
+            rx = pt[0] * np.cos(-boat_psi) - pt[1] * np.sin(-boat_psi)
+            ry = pt[0] * np.sin(-boat_psi) + pt[1] * np.cos(-boat_psi)
+            rotated_pts.append((boat_center[0] + rx, boat_center[1] + ry))
+
+        pygame.draw.polygon(canvas, (255, 50, 50), rotated_pts) # 红色小船
+
+        # 4. 显示输出
+        if self.render_mode == "human":
+            self.screen.blit(canvas, (0, 0))
+            pygame.event.pump()
+            pygame.display.flip()
+            self.clock.tick(self.metadata["render_fps"])
+        else:
+            return np.transpose(
+                np.array(pygame.surfarray.pixels3d(canvas)), axes=(1, 0, 2)
+            )
+        
+
+    # def render(self, mode='human'):
+    #     screen_width = 400
+    #     screen_height = 800
+
+    #     world_width = self.max_y - self.min_y
+    #     scale = screen_width / world_width
+    #     boat_width = 15
+    #     boat_height = 20
+
+    #     if self.viewer is None:
+    #         from gymnasium.envs.classic_control import rendering
+    #         self.viewer = rendering.Viewer(screen_width, screen_height)
+
+    #         clearance = 10
+    #         l, r, t, b = -boat_width/2, boat_width/2, boat_height, 0
+    #         boat = rendering.FilledPolygon([(l,b), (l,t), (r,t), (r,b)])
+    #         boat.add_attr(rendering.Transform(translation=(0, clearance)))
+    #         self.boat_trans = rendering.Transform()
+    #         boat.add_attr(self.boat_trans)
+    #         self.viewer.add_geom(boat)
+
+    #     x_0 = (self.target[0] - self.min_x)*scale
+    #     y_0 = (self.target[1] - self.min_y)*scale
+    #     x_d = (self.target[4] - self.min_x)*scale
+    #     y_d = (self.target[5] - self.min_y)*scale
+    #     start = (y_0, x_0)
+    #     end = (y_d, x_d)
+
+    #     self.viewer.draw_line(start, end)
+
+    #     x = self.position[0]
+    #     y = self.position[1]
+    #     psi = self.position[2]
+
+    #     self.boat_trans.set_translation((y-self.min_y)*scale, (x-self.min_x)*scale)
+    #     self.boat_trans.set_rotation(-psi)
+
+    #     self.viewer.draw_line(start, end)
+
+    #     return self.viewer.render()
 
     def _create_image_array(self, screen, size):
         import pygame

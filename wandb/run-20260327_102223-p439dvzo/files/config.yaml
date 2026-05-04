@@ -1,0 +1,291 @@
+_current_progress_remaining:
+    value: 1
+_custom_logger:
+    value: "False"
+_episode_num:
+    value: 0
+_last_episode_starts:
+    value: '[ True]'
+_last_obs:
+    value: '[[ 0.          0.          0.          0.7244414  -0.71034074  0.        ]]'
+_last_original_obs:
+    value: None
+_logger:
+    value: <stable_baselines3.common.logger.Logger object at 0x75980998e200>
+_n_updates:
+    value: 0
+_num_timesteps_at_start:
+    value: 0
+_stats_window_size:
+    value: 100
+_total_timesteps:
+    value: 1e+07
+_vec_normalize_env:
+    value: None
+_wandb:
+    value:
+        cli_version: 0.25.1
+        code_path: code/train_test/sb3_train.py
+        e:
+            l39domhtwgoji26bp8akli9gg67tfdwf:
+                codePath: train_test/sb3_train.py
+                codePathLocal: train_test/sb3_train.py
+                cpu_count: 10
+                cpu_count_logical: 16
+                cudaVersion: "13.0"
+                disk:
+                    /:
+                        total: "1006450962432"
+                        used: "102932795392"
+                email: 1957821927@qq.com
+                executable: /home/cheng/anaconda3/envs/py/bin/python
+                git:
+                    commit: 97e5b1c9f5f0ec4f382841d75c5fc9d7d59b9561
+                    remote: https://github.com/romi2002/gym-usv.git
+                gpu: NVIDIA GeForce RTX 4060 Laptop GPU
+                gpu_count: 1
+                gpu_nvidia:
+                    - architecture: Ada
+                      cudaCores: 3072
+                      memoryTotal: "8585740288"
+                      name: NVIDIA GeForce RTX 4060 Laptop GPU
+                      uuid: GPU-259c3412-64df-0a3b-faa3-20144422d667
+                host: cheng-MIX
+                memory:
+                    total: "33284341760"
+                os: Linux-6.8.0-106-generic-x86_64-with-glibc2.35
+                program: /home/cheng/Desktop/gym-usv/train_test/sb3_train.py
+                python: CPython 3.10.20
+                root: /home/cheng/Desktop/gym-usv
+                startedAt: "2026-03-27T02:22:23.324414Z"
+                writerId: l39domhtwgoji26bp8akli9gg67tfdwf
+        m: []
+        python_version: 3.10.20
+        t:
+            "1":
+                - 1
+            "2":
+                - 1
+            "3":
+                - 1
+                - 16
+                - 22
+                - 35
+            "4": 3.10.20
+            "5": 0.25.1
+            "12": 0.25.1
+            "13": linux-x86_64
+action_noise:
+    value: None
+action_space:
+    value: Box(-1.5707964, 1.5707964, (1,), float32)
+actor:
+    value: |-
+        Actor(
+          (features_extractor): FlattenExtractor(
+            (flatten): Flatten(start_dim=1, end_dim=-1)
+          )
+          (latent_pi): Sequential(
+            (0): Linear(in_features=6, out_features=400, bias=True)
+            (1): ReLU()
+            (2): Linear(in_features=400, out_features=300, bias=True)
+            (3): ReLU()
+          )
+          (mu): Sequential(
+            (0): Linear(in_features=300, out_features=1, bias=True)
+            (1): Hardtanh(min_val=-2.0, max_val=2.0)
+          )
+        )
+algo:
+    value: SAC
+batch_norm_stats:
+    value: '[]'
+batch_norm_stats_target:
+    value: '[]'
+batch_size:
+    value: 256
+buffer_size:
+    value: 400000
+critic:
+    value: |-
+        ContinuousCritic(
+          (features_extractor): FlattenExtractor(
+            (flatten): Flatten(start_dim=1, end_dim=-1)
+          )
+          (qf0): Sequential(
+            (0): Linear(in_features=7, out_features=400, bias=True)
+            (1): ReLU()
+            (2): Linear(in_features=400, out_features=300, bias=True)
+            (3): ReLU()
+            (4): Linear(in_features=300, out_features=1, bias=True)
+          )
+          (qf1): Sequential(
+            (0): Linear(in_features=7, out_features=400, bias=True)
+            (1): ReLU()
+            (2): Linear(in_features=400, out_features=300, bias=True)
+            (3): ReLU()
+            (4): Linear(in_features=300, out_features=1, bias=True)
+          )
+        )
+critic_target:
+    value: |-
+        ContinuousCritic(
+          (features_extractor): FlattenExtractor(
+            (flatten): Flatten(start_dim=1, end_dim=-1)
+          )
+          (qf0): Sequential(
+            (0): Linear(in_features=7, out_features=400, bias=True)
+            (1): ReLU()
+            (2): Linear(in_features=400, out_features=300, bias=True)
+            (3): ReLU()
+            (4): Linear(in_features=300, out_features=1, bias=True)
+          )
+          (qf1): Sequential(
+            (0): Linear(in_features=7, out_features=400, bias=True)
+            (1): ReLU()
+            (2): Linear(in_features=400, out_features=300, bias=True)
+            (3): ReLU()
+            (4): Linear(in_features=300, out_features=1, bias=True)
+          )
+        )
+device:
+    value: cuda
+ent_coef:
+    value: auto
+ent_coef_optimizer:
+    value: |-
+        Adam (
+        Parameter Group 0
+            amsgrad: False
+            betas: (0.9, 0.999)
+            capturable: False
+            decoupled_weight_decay: False
+            differentiable: False
+            eps: 1e-08
+            foreach: None
+            fused: None
+            lr: 0.0001
+            maximize: False
+            weight_decay: 0
+        )
+env:
+    value: <stable_baselines3.common.vec_env.dummy_vec_env.DummyVecEnv object at 0x75983dfe9840>
+ep_info_buffer:
+    value: deque([], maxlen=100)
+ep_success_buffer:
+    value: deque([], maxlen=100)
+gamma:
+    value: 0.99
+gradient_steps:
+    value: 8
+learning_rate:
+    value: 0.0001
+learning_starts:
+    value: 50000
+log_ent_coef:
+    value: tensor([0.], device='cuda:0', requires_grad=True)
+lr_schedule:
+    value: FloatSchedule(ConstantSchedule(val=0.0001))
+n_envs:
+    value: 1
+n_steps:
+    value: 1
+num_timesteps:
+    value: 0
+observation_space:
+    value: Box([ -1.5        -1.5        -1.        -10.         -3.1415927  -1.5707964], [ 1.5        1.5        1.        10.         3.1415927  1.5707964], (6,), float32)
+optimize_memory_usage:
+    value: "False"
+policy:
+    value: |-
+        SACPolicy(
+          (actor): Actor(
+            (features_extractor): FlattenExtractor(
+              (flatten): Flatten(start_dim=1, end_dim=-1)
+            )
+            (latent_pi): Sequential(
+              (0): Linear(in_features=6, out_features=400, bias=True)
+              (1): ReLU()
+              (2): Linear(in_features=400, out_features=300, bias=True)
+              (3): ReLU()
+            )
+            (mu): Sequential(
+              (0): Linear(in_features=300, out_features=1, bias=True)
+              (1): Hardtanh(min_val=-2.0, max_val=2.0)
+            )
+          )
+          (critic): ContinuousCritic(
+            (features_extractor): FlattenExtractor(
+              (flatten): Flatten(start_dim=1, end_dim=-1)
+            )
+            (qf0): Sequential(
+              (0): Linear(in_features=7, out_features=400, bias=True)
+              (1): ReLU()
+              (2): Linear(in_features=400, out_features=300, bias=True)
+              (3): ReLU()
+              (4): Linear(in_features=300, out_features=1, bias=True)
+            )
+            (qf1): Sequential(
+              (0): Linear(in_features=7, out_features=400, bias=True)
+              (1): ReLU()
+              (2): Linear(in_features=400, out_features=300, bias=True)
+              (3): ReLU()
+              (4): Linear(in_features=300, out_features=1, bias=True)
+            )
+          )
+          (critic_target): ContinuousCritic(
+            (features_extractor): FlattenExtractor(
+              (flatten): Flatten(start_dim=1, end_dim=-1)
+            )
+            (qf0): Sequential(
+              (0): Linear(in_features=7, out_features=400, bias=True)
+              (1): ReLU()
+              (2): Linear(in_features=400, out_features=300, bias=True)
+              (3): ReLU()
+              (4): Linear(in_features=300, out_features=1, bias=True)
+            )
+            (qf1): Sequential(
+              (0): Linear(in_features=7, out_features=400, bias=True)
+              (1): ReLU()
+              (2): Linear(in_features=400, out_features=300, bias=True)
+              (3): ReLU()
+              (4): Linear(in_features=300, out_features=1, bias=True)
+            )
+          )
+        )
+policy_class:
+    value: <class 'stable_baselines3.sac.policies.SACPolicy'>
+policy_kwargs:
+    value:
+        log_std_init: -3
+        net_arch:
+            - 400
+            - 300
+replay_buffer:
+    value: <stable_baselines3.common.buffers.ReplayBuffer object at 0x75982c524220>
+replay_buffer_class:
+    value: <class 'stable_baselines3.common.buffers.ReplayBuffer'>
+replay_buffer_kwargs:
+    value: '{}'
+sde_sample_freq:
+    value: 4
+seed:
+    value: None
+start_time:
+    value: 1774578146397408825
+target_entropy:
+    value: -1
+target_update_interval:
+    value: 1
+tau:
+    value: 0.005
+tensorboard_log:
+    value: runs/p439dvzo
+train_freq:
+    value: 8
+use_sde:
+    value: true
+use_sde_at_warmup:
+    value: "False"
+verbose:
+    value: 1

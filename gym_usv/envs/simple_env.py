@@ -1,8 +1,10 @@
 import gymnasium as gym
 from gymnasium import spaces
 import numpy as np
-from gym_usv.envs import UsvAsmcCaEnv
+# from gym_usv.envs import UsvAsmcCaEnv
+# from .usv_asmc_ca_env import UsvAsmcCaEnv
 from . import simple_env_visualizer
+from numba import njit  # 用于加速底层的距离计算
 
 class UsvSimpleEnv(gym.Env):
     metadata = {"render_modes": ["human", "rgb_array"], "render_fps": 30}
@@ -26,9 +28,9 @@ class UsvSimpleEnv(gym.Env):
         # )
         self.observation_space = spaces.Box(-1, 1, shape=(15 + self.sensor_count,), dtype=np.float32)
 
-        # dU, dR
+        # dU, dR 
         self.action_space = spaces.Box(np.array([0.2, -1]), np.array([1, 1]), shape=(2,), dtype=np.float32)
-        # u, v, r
+        # u, v, r 
         self.max_action = np.array([3, 0, 3])
         self.reference_velocity = 0
         self.max_acceleration = np.array([1.75, 0, 3])
@@ -200,14 +202,39 @@ class UsvSimpleEnv(gym.Env):
 
         return reward, reward_info
 
+    # def _compute_sensor_measurment(self):
+    #     obs_x, obs_y = self.obstacle_positions[:, 0], self.obstacle_positions[:, 1]
+    #     obstacle_distances = np.hypot(obs_x - self.position[0],
+    #                                   obs_y - self.position[1]) - self.obstacle_radius
+
+    #     obstacle_distances = obstacle_distances.reshape(-1)
+
+    #     sensors = UsvAsmcCaEnv.compute_sensor_measurments(
+    #         self.position,
+    #         self.sensor_count,
+    #         self.sensor_max_range,
+    #         self.obstacle_radius,
+    #         self.sensor_resolution,
+    #         obs_x.reshape(-1, 1),
+    #         obs_y.reshape(-1, 1),
+    #         self.obstacle_n,
+    #         obstacle_distances
+    #     )
+
+    #     if self.ignore_obstacles:
+    #         obstacle_distances = np.ones(1)
+    #         sensors[:,1] = np.full(self.sensor_count, self.sensor_max_range)
+
+    #     return obstacle_distances, sensors
+
     def _compute_sensor_measurment(self):
         obs_x, obs_y = self.obstacle_positions[:, 0], self.obstacle_positions[:, 1]
         obstacle_distances = np.hypot(obs_x - self.position[0],
                                       obs_y - self.position[1]) - self.obstacle_radius
-
         obstacle_distances = obstacle_distances.reshape(-1)
 
-        sensors = UsvAsmcCaEnv.compute_sensor_measurments(
+        # 注意这里改为调用 self (或者 UsvSimpleEnv)
+        sensors = self.compute_sensor_measurments(
             self.position,
             self.sensor_count,
             self.sensor_max_range,
@@ -225,6 +252,58 @@ class UsvSimpleEnv(gym.Env):
 
         return obstacle_distances, sensors
 
+    @staticmethod
+    def compute_sensor_measurments(position, sensor_count, sensor_max_range, radius, lidar_resolution, posx, posy,
+                                   num_obs, distance):
+        x, y, psi = position[0], position[1], position[2]
+        obs_order = np.argsort(distance)  # 按距离排序
+
+        # 初始化传感器射线
+        sensors = np.vstack((-np.pi * 2 / 3 + np.arange(sensor_count) * lidar_resolution,
+                             np.ones(sensor_count) * sensor_max_range)).T
+        sensors[:, 0] += psi
+        sensor_angles = sensors[:, 0]
+
+        obstacle_positions = np.hstack((posx, posy))[obs_order]
+        boat_position = np.array([x, y])
+        
+        # 调用类内部的坐标转换
+        ned_obstacle_positions = UsvSimpleEnv.compute_obstacle_positions(sensor_angles, obstacle_positions, boat_position)
+
+        # 调用底层加速计算
+        new_dist = UsvSimpleEnv._compute_sensor_distances(sensor_max_range, num_obs, sensors, radius,
+                                                          ned_obstacle_positions, obs_order)
+        sensors[:, 1] = new_dist
+        return sensors
+
+    @staticmethod
+    def compute_obstacle_positions(sensor_angles, obstacle_pos, boat_pos):
+        sensor_angle_len = len(sensor_angles)
+        c, s = np.cos(sensor_angles), np.sin(sensor_angles)
+        # 生成旋转矩阵
+        rm = np.linalg.inv(np.array([c, -s, s, c]).T.reshape(sensor_angle_len, 2, 2))
+        n = obstacle_pos - boat_pos
+        obs_pos = np.inner(rm, n).transpose(0, 2, 1)
+        obs_pos[:, :, 1] *= -1  # y 轴反转
+        return obs_pos
+
+    @staticmethod
+    @njit
+    def _compute_sensor_distances(sensor_max_range, num_obs, sensors, radius, ned_obstacle_positions, obs_order):
+        new_distances = np.full(len(sensors), sensor_max_range, np.float64)
+        for i in range(len(sensors)):
+            for j in range(num_obs):
+                (obs_x, obs_y) = ned_obstacle_positions[i][j]
+                obs_idx = obs_order[j]
+                if obs_x < 0: continue # 障碍物在传感器后方
+                delta = (radius[obs_idx] * radius[obs_idx]) - (obs_y * obs_y)
+                if delta < 0: continue
+                new_distance = obs_x - np.sqrt(delta)
+                if new_distance < sensor_max_range:
+                    new_distances[i] = min(new_distance, sensors[i][1])
+                    break
+        return new_distances
+    
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
 

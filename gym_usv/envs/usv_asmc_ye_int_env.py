@@ -6,9 +6,9 @@ Adaptive Sliding Mode Controller to train guidance
 laws on the OpenAI Gym library.
 """
 
-import gym
-from gym import error, spaces, utils
-from gym.utils import seeding
+import gymnasium as gym
+from gymnasium import error, spaces, utils
+from gymnasium.utils import seeding
 import numpy as np
 
 class UsvAsmcYeIntEnv(gym.Env):
@@ -309,7 +309,7 @@ class UsvAsmcYeIntEnv(gym.Env):
         boat_height = 20
 
         if self.viewer is None:
-            from gym.envs.classic_control import rendering
+            from gymnasium.envs.classic_control import rendering
             self.viewer = rendering.Viewer(screen_width, screen_height)
 
             clearance = 10

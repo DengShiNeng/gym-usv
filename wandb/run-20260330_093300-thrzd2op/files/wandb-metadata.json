@@ -1,0 +1,17 @@
+{
+  "os": "Linux-6.8.0-106-generic-x86_64-with-glibc2.35",
+  "python": "CPython 3.10.20",
+  "startedAt": "2026-03-30T01:33:00.546133Z",
+  "program": "/home/cheng/Desktop/gym-usv/train_test/sb3_train.py",
+  "codePath": "train_test/sb3_train.py",
+  "codePathLocal": "train_test/sb3_train.py",
+  "git": {
+    "remote": "https://github.com/romi2002/gym-usv.git",
+    "commit": "97e5b1c9f5f0ec4f382841d75c5fc9d7d59b9561"
+  },
+  "email": "1957821927@qq.com",
+  "root": "/home/cheng/Desktop/gym-usv",
+  "host": "cheng-MIX",
+  "executable": "/home/cheng/anaconda3/envs/py/bin/python",
+  "writerId": "bggj3xc6ryerkkk76mzoa2kxurgoyagq"
+}

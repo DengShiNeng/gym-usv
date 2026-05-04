@@ -1,0 +1,345 @@
+diff --git a/gym_usv/__pycache__/__init__.cpython-35.pyc b/gym_usv/__pycache__/__init__.cpython-35.pyc
+deleted file mode 100644
+index 25db738..0000000
+Binary files a/gym_usv/__pycache__/__init__.cpython-35.pyc and /dev/null differ
+diff --git a/gym_usv/envs/__init__.py b/gym_usv/envs/__init__.py
+index 2ee13cc..180b3a2 100644
+--- a/gym_usv/envs/__init__.py
++++ b/gym_usv/envs/__init__.py
+@@ -1,7 +1,7 @@
+ from gym_usv.envs.usv_asmc_env import UsvAsmcEnv
+ from gym_usv.envs.usv_pid_env import UsvPidEnv
+ from gym_usv.envs.usv_asmc_ye_int_env import UsvAsmcYeIntEnv
+-from gym_usv.envs.usv_asmc_ca_env import UsvAsmcCaEnv
++# from gym_usv.envs.usv_asmc_ca_env import UsvAsmcCaEnv
+ from gym_usv.envs.simple_env import UsvSimpleEnv
+ from gym_usv.envs.simple_env_asmc import UsvSimpleASMCEnv
+-from gym_usv.envs.simple_env_aitsmc import UsvSimpleAITSMCEnv
+\ No newline at end of file
++# from gym_usv.envs.simple_env_aitsmc import UsvSimpleAITSMCEnv
+\ No newline at end of file
+diff --git a/gym_usv/envs/__pycache__/__init__.cpython-35.pyc b/gym_usv/envs/__pycache__/__init__.cpython-35.pyc
+deleted file mode 100644
+index 8834a55..0000000
+Binary files a/gym_usv/envs/__pycache__/__init__.cpython-35.pyc and /dev/null differ
+diff --git a/gym_usv/envs/__pycache__/usv_asmc_env.cpython-35.pyc b/gym_usv/envs/__pycache__/usv_asmc_env.cpython-35.pyc
+deleted file mode 100644
+index bbee86b..0000000
+Binary files a/gym_usv/envs/__pycache__/usv_asmc_env.cpython-35.pyc and /dev/null differ
+diff --git a/gym_usv/envs/__pycache__/usv_asmc_ye_int_env.cpython-35.pyc b/gym_usv/envs/__pycache__/usv_asmc_ye_int_env.cpython-35.pyc
+deleted file mode 100644
+index 9381fec..0000000
+Binary files a/gym_usv/envs/__pycache__/usv_asmc_ye_int_env.cpython-35.pyc and /dev/null differ
+diff --git a/gym_usv/envs/__pycache__/usv_pid_env.cpython-35.pyc b/gym_usv/envs/__pycache__/usv_pid_env.cpython-35.pyc
+deleted file mode 100644
+index 6f25aa1..0000000
+Binary files a/gym_usv/envs/__pycache__/usv_pid_env.cpython-35.pyc and /dev/null differ
+diff --git a/gym_usv/envs/simple_env.py b/gym_usv/envs/simple_env.py
+index f1c05ed..c5d0c99 100644
+--- a/gym_usv/envs/simple_env.py
++++ b/gym_usv/envs/simple_env.py
+@@ -1,8 +1,10 @@
+ import gymnasium as gym
+ from gymnasium import spaces
+ import numpy as np
+-from gym_usv.envs import UsvAsmcCaEnv
++# from gym_usv.envs import UsvAsmcCaEnv
++# from .usv_asmc_ca_env import UsvAsmcCaEnv
+ from . import simple_env_visualizer
++from numba import njit  # 用于加速底层的距离计算
+ 
+ class UsvSimpleEnv(gym.Env):
+     metadata = {"render_modes": ["human", "rgb_array"], "render_fps": 30}
+@@ -200,14 +202,39 @@ class UsvSimpleEnv(gym.Env):
+ 
+         return reward, reward_info
+ 
++    # def _compute_sensor_measurment(self):
++    #     obs_x, obs_y = self.obstacle_positions[:, 0], self.obstacle_positions[:, 1]
++    #     obstacle_distances = np.hypot(obs_x - self.position[0],
++    #                                   obs_y - self.position[1]) - self.obstacle_radius
++
++    #     obstacle_distances = obstacle_distances.reshape(-1)
++
++    #     sensors = UsvAsmcCaEnv.compute_sensor_measurments(
++    #         self.position,
++    #         self.sensor_count,
++    #         self.sensor_max_range,
++    #         self.obstacle_radius,
++    #         self.sensor_resolution,
++    #         obs_x.reshape(-1, 1),
++    #         obs_y.reshape(-1, 1),
++    #         self.obstacle_n,
++    #         obstacle_distances
++    #     )
++
++    #     if self.ignore_obstacles:
++    #         obstacle_distances = np.ones(1)
++    #         sensors[:,1] = np.full(self.sensor_count, self.sensor_max_range)
++
++    #     return obstacle_distances, sensors
++
+     def _compute_sensor_measurment(self):
+         obs_x, obs_y = self.obstacle_positions[:, 0], self.obstacle_positions[:, 1]
+         obstacle_distances = np.hypot(obs_x - self.position[0],
+                                       obs_y - self.position[1]) - self.obstacle_radius
+-
+         obstacle_distances = obstacle_distances.reshape(-1)
+ 
+-        sensors = UsvAsmcCaEnv.compute_sensor_measurments(
++        # 注意这里改为调用 self (或者 UsvSimpleEnv)
++        sensors = self.compute_sensor_measurments(
+             self.position,
+             self.sensor_count,
+             self.sensor_max_range,
+@@ -225,6 +252,58 @@ class UsvSimpleEnv(gym.Env):
+ 
+         return obstacle_distances, sensors
+ 
++    @staticmethod
++    def compute_sensor_measurments(position, sensor_count, sensor_max_range, radius, lidar_resolution, posx, posy,
++                                   num_obs, distance):
++        x, y, psi = position[0], position[1], position[2]
++        obs_order = np.argsort(distance)  # 按距离排序
++
++        # 初始化传感器射线
++        sensors = np.vstack((-np.pi * 2 / 3 + np.arange(sensor_count) * lidar_resolution,
++                             np.ones(sensor_count) * sensor_max_range)).T
++        sensors[:, 0] += psi
++        sensor_angles = sensors[:, 0]
++
++        obstacle_positions = np.hstack((posx, posy))[obs_order]
++        boat_position = np.array([x, y])
++        
++        # 调用类内部的坐标转换
++        ned_obstacle_positions = UsvSimpleEnv.compute_obstacle_positions(sensor_angles, obstacle_positions, boat_position)
++
++        # 调用底层加速计算
++        new_dist = UsvSimpleEnv._compute_sensor_distances(sensor_max_range, num_obs, sensors, radius,
++                                                          ned_obstacle_positions, obs_order)
++        sensors[:, 1] = new_dist
++        return sensors
++
++    @staticmethod
++    def compute_obstacle_positions(sensor_angles, obstacle_pos, boat_pos):
++        sensor_angle_len = len(sensor_angles)
++        c, s = np.cos(sensor_angles), np.sin(sensor_angles)
++        # 生成旋转矩阵
++        rm = np.linalg.inv(np.array([c, -s, s, c]).T.reshape(sensor_angle_len, 2, 2))
++        n = obstacle_pos - boat_pos
++        obs_pos = np.inner(rm, n).transpose(0, 2, 1)
++        obs_pos[:, :, 1] *= -1  # y 轴反转
++        return obs_pos
++
++    @staticmethod
++    @njit
++    def _compute_sensor_distances(sensor_max_range, num_obs, sensors, radius, ned_obstacle_positions, obs_order):
++        new_distances = np.full(len(sensors), sensor_max_range, np.float64)
++        for i in range(len(sensors)):
++            for j in range(num_obs):
++                (obs_x, obs_y) = ned_obstacle_positions[i][j]
++                obs_idx = obs_order[j]
++                if obs_x < 0: continue # 障碍物在传感器后方
++                delta = (radius[obs_idx] * radius[obs_idx]) - (obs_y * obs_y)
++                if delta < 0: continue
++                new_distance = obs_x - np.sqrt(delta)
++                if new_distance < sensor_max_range:
++                    new_distances[i] = min(new_distance, sensors[i][1])
++                    break
++        return new_distances
++    
+     def reset(self, seed=None, options=None):
+         super().reset(seed=seed)
+ 
+diff --git a/gym_usv/envs/usv_asmc_env.py b/gym_usv/envs/usv_asmc_env.py
+index 7129508..35c493d 100644
+--- a/gym_usv/envs/usv_asmc_env.py
++++ b/gym_usv/envs/usv_asmc_env.py
+@@ -6,9 +6,9 @@ Adaptive Sliding Mode Controller to train guidance
+ laws on the OpenAI Gym library.
+ """
+ 
+-import gym
+-from gym import error, spaces, utils
+-from gym.utils import seeding
++import gymnasium as gym
++from gymnasium import error, spaces, utils
++from gymnasium.utils import seeding
+ import numpy as np
+ 
+ class UsvAsmcEnv(gym.Env):
+@@ -310,7 +310,7 @@ class UsvAsmcEnv(gym.Env):
+         boat_height = 20
+ 
+         if self.viewer is None:
+-            from gym.envs.classic_control import rendering
++            from gymnasium.envs.classic_control import rendering
+             self.viewer = rendering.Viewer(screen_width, screen_height)
+ 
+             clearance = 10
+diff --git a/gym_usv/envs/usv_asmc_ye_int_env.py b/gym_usv/envs/usv_asmc_ye_int_env.py
+index 787160b..bf4588d 100644
+--- a/gym_usv/envs/usv_asmc_ye_int_env.py
++++ b/gym_usv/envs/usv_asmc_ye_int_env.py
+@@ -6,9 +6,9 @@ Adaptive Sliding Mode Controller to train guidance
+ laws on the OpenAI Gym library.
+ """
+ 
+-import gym
+-from gym import error, spaces, utils
+-from gym.utils import seeding
++import gymnasium as gym
++from gymnasium import error, spaces, utils
++from gymnasium.utils import seeding
+ import numpy as np
+ 
+ class UsvAsmcYeIntEnv(gym.Env):
+@@ -309,7 +309,7 @@ class UsvAsmcYeIntEnv(gym.Env):
+         boat_height = 20
+ 
+         if self.viewer is None:
+-            from gym.envs.classic_control import rendering
++            from gymnasium.envs.classic_control import rendering
+             self.viewer = rendering.Viewer(screen_width, screen_height)
+ 
+             clearance = 10
+diff --git a/gym_usv/envs/usv_pid_env.py b/gym_usv/envs/usv_pid_env.py
+index d1ffccc..0954712 100644
+--- a/gym_usv/envs/usv_pid_env.py
++++ b/gym_usv/envs/usv_pid_env.py
+@@ -6,9 +6,9 @@ PID Controller to train guidance laws on the
+ OpenAI Gym library.
+ """
+ 
+-import gym
+-from gym import error, spaces, utils
+-from gym.utils import seeding
++import gymnasium as gym
++from gymnasium import error, spaces, utils
++from gymnasium.utils import seeding
+ import numpy as np
+ 
+ class UsvPidEnv(gym.Env):
+@@ -289,7 +289,7 @@ class UsvPidEnv(gym.Env):
+         boat_height = 20
+ 
+         if self.viewer is None:
+-            from gym.envs.classic_control import rendering
++            from gymnasium.envs.classic_control import rendering
+             self.viewer = rendering.Viewer(screen_width, screen_height)
+ 
+             clearance = 10
+diff --git a/notebooks/test_env.ipynb b/notebooks/test_env.ipynb
+index 8007ac4..0e88ae3 100644
+--- a/notebooks/test_env.ipynb
++++ b/notebooks/test_env.ipynb
+@@ -79,7 +79,7 @@
+  ],
+  "metadata": {
+   "kernelspec": {
+-   "display_name": "Python 3 (ipykernel)",
++   "display_name": "py",
+    "language": "python",
+    "name": "python3"
+   },
+@@ -93,7 +93,7 @@
+    "name": "python",
+    "nbconvert_exporter": "python",
+    "pygments_lexer": "ipython3",
+-   "version": "3.11.4"
++   "version": "3.10.20"
+   }
+  },
+  "nbformat": 4,
+diff --git a/setup.py b/setup.py
+index 65c2edf..8ce0ab4 100644
+--- a/setup.py
++++ b/setup.py
+@@ -2,6 +2,7 @@ from setuptools import setup
+ 
+ setup(name='gym_usv',
+       version='0.0.1',
+-      install_requires=['gym>=0.2.3'],
++      # install_requires=['gym>=0.2.3'],
++      install_requires=['gymnasium>=0.26.0'],
+       py_modules=[]
+ )
+diff --git a/train_test/config.py b/train_test/config.py
+index 6aab1b5..13ce6ac 100644
+--- a/train_test/config.py
++++ b/train_test/config.py
+@@ -31,7 +31,7 @@ config_sac = {
+         log_std_init=-3,
+         net_arch=[400, 300]
+     ),
+-    "lambda_t": 10,
+-    "lambda_s": 5,
+-    "eps_s": 0.1
++    # "lambda_t": 10,
++    # "lambda_s": 5,
++    # "eps_s": 0.1
+ }
+\ No newline at end of file
+diff --git a/train_test/sb3_train.py b/train_test/sb3_train.py
+index 351a38e..6c350b5 100644
+--- a/train_test/sb3_train.py
++++ b/train_test/sb3_train.py
+@@ -1,4 +1,15 @@
++import sys
+ import os
++
++# 获取项目根目录（脚本的上级目录）
++script_dir = os.path.dirname(os.path.abspath(__file__))
++project_root = os.path.dirname(script_dir)  # /home/cheng/Desktop/gym-usv
++
++# 强制插入到 sys.path 最前面
++if project_root not in sys.path:
++    sys.path.insert(0, project_root)
++    print(f"[DEBUG] Added {project_root} to sys.path")
++    
+ import gymnasium as gym
+ from stable_baselines3 import PPO, SAC
+ from stable_baselines3.common.vec_env import DummyVecEnv
+@@ -47,7 +58,8 @@ class VideoCallback(BaseCallback):
+ 
+ def make_env():
+     env = gym.make(env_name, render_mode="rgb_array")
+-    env = gym.wrappers.FrameStack(env, 5)
++    # env = gym.wrappers.FrameStack(env, 5)
++    gym.wrappers.FrameStackObservation(env, 5)
+     env = gym.wrappers.RecordEpisodeStatistics(env)  # record stats such as returns
+     env = gym.wrappers.RecordVideo(env, f"videos/{run.id}")
+     return env
+diff --git a/train_test/sb3_train_vec.py b/train_test/sb3_train_vec.py
+index 7e80989..6e05267 100644
+--- a/train_test/sb3_train_vec.py
++++ b/train_test/sb3_train_vec.py
+@@ -1,13 +1,25 @@
++import sys
+ import os
+-import gymnasium as gym
++
++# 获取项目根目录（脚本的上级目录）
++script_dir = os.path.dirname(os.path.abspath(__file__))
++project_root = os.path.dirname(script_dir)  # /home/cheng/Desktop/gym-usv
++
++# 强制插入到 sys.path 最前面
++if project_root not in sys.path:
++    sys.path.insert(0, project_root)
++    print(f"[DEBUG] Added {project_root} to sys.path")
++
++# 现在导入 gym_usv
++import gym_usv
+ from stable_baselines3 import PPO, SAC
+ from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
+ import wandb
+ from stable_baselines3.common.callbacks import BaseCallback
+ from stable_baselines3.common.env_util import make_vec_env
+ from stable_baselines3.common.vec_env import VecFrameStack, VecVideoRecorder
+-from gymnasium.wrappers.record_video import capped_cubic_video_schedule
+-import gym_usv
++# from gymnasium.wrappers.record_video import capped_cubic_video_schedule
++import gymnasium as gym
+ from torch import nn
+ from wandb_callback import WandbCallback
+ from config import config_sac, config_ppo

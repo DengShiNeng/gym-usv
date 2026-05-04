@@ -31,7 +31,7 @@ config_sac = {
         log_std_init=-3,
         net_arch=[400, 300]
     ),
-    "lambda_t": 10,
-    "lambda_s": 5,
-    "eps_s": 0.1
+    # "lambda_t": 10,
+    # "lambda_s": 5,
+    # "eps_s": 0.1
 }

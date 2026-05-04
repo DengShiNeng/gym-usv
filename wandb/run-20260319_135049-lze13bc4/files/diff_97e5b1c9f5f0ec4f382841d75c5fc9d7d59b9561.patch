@@ -1,0 +1,223 @@
+diff --git a/gym_usv/__pycache__/__init__.cpython-35.pyc b/gym_usv/__pycache__/__init__.cpython-35.pyc
+deleted file mode 100644
+index 25db738..0000000
+Binary files a/gym_usv/__pycache__/__init__.cpython-35.pyc and /dev/null differ
+diff --git a/gym_usv/envs/__pycache__/__init__.cpython-35.pyc b/gym_usv/envs/__pycache__/__init__.cpython-35.pyc
+deleted file mode 100644
+index 8834a55..0000000
+Binary files a/gym_usv/envs/__pycache__/__init__.cpython-35.pyc and /dev/null differ
+diff --git a/gym_usv/envs/__pycache__/usv_asmc_env.cpython-35.pyc b/gym_usv/envs/__pycache__/usv_asmc_env.cpython-35.pyc
+deleted file mode 100644
+index bbee86b..0000000
+Binary files a/gym_usv/envs/__pycache__/usv_asmc_env.cpython-35.pyc and /dev/null differ
+diff --git a/gym_usv/envs/__pycache__/usv_asmc_ye_int_env.cpython-35.pyc b/gym_usv/envs/__pycache__/usv_asmc_ye_int_env.cpython-35.pyc
+deleted file mode 100644
+index 9381fec..0000000
+Binary files a/gym_usv/envs/__pycache__/usv_asmc_ye_int_env.cpython-35.pyc and /dev/null differ
+diff --git a/gym_usv/envs/__pycache__/usv_pid_env.cpython-35.pyc b/gym_usv/envs/__pycache__/usv_pid_env.cpython-35.pyc
+deleted file mode 100644
+index 6f25aa1..0000000
+Binary files a/gym_usv/envs/__pycache__/usv_pid_env.cpython-35.pyc and /dev/null differ
+diff --git a/gym_usv/envs/usv_asmc_ca_env.py b/gym_usv/envs/usv_asmc_ca_env.py
+index 6788bff..e885084 100644
+--- a/gym_usv/envs/usv_asmc_ca_env.py
++++ b/gym_usv/envs/usv_asmc_ca_env.py
+@@ -14,9 +14,9 @@ from numba import njit
+ from collections import deque
+ from gym_usv.control import UsvPID
+ from .usv_ca_renderer import UsvCaRenderer
+-import usv_libs_py
+-from usv_libs_py.controller import ASMC
+-from usv_libs_py.model import DynamicModel
++# import usv_libs_py
++# from usv_libs_py.controller import ASMC
++# from usv_libs_py.model import DynamicModel
+ 
+ class UsvAsmcCaEnv(gymnasium.Env):
+     metadata = {'render.modes': ['human', 'rgb_array'], 'render_fps': 60}
+@@ -122,8 +122,8 @@ class UsvAsmcCaEnv(gymnasium.Env):
+ 
+         self.perturb_step = 0
+ 
+-        self.model = DynamicModel()
+-        self.asmc = ASMC(ASMC.defaultParams())
++        # self.model = DynamicModel()
++        # self.asmc = ASMC(ASMC.defaultParams())
+         self.pid = UsvPID()
+         self.reset()
+ 
+@@ -175,7 +175,7 @@ class UsvAsmcCaEnv(gymnasium.Env):
+         model_history = None
+         controller_history = None
+ 
+-        control_type = "ASMC"
++        control_type = "PID"
+         if control_type == "kinematic":
+             # Update rotational vel
+             T = 1 / 2
+diff --git a/gym_usv/envs/usv_asmc_env.py b/gym_usv/envs/usv_asmc_env.py
+index 7129508..35c493d 100644
+--- a/gym_usv/envs/usv_asmc_env.py
++++ b/gym_usv/envs/usv_asmc_env.py
+@@ -6,9 +6,9 @@ Adaptive Sliding Mode Controller to train guidance
+ laws on the OpenAI Gym library.
+ """
+ 
+-import gym
+-from gym import error, spaces, utils
+-from gym.utils import seeding
++import gymnasium as gym
++from gymnasium import error, spaces, utils
++from gymnasium.utils import seeding
+ import numpy as np
+ 
+ class UsvAsmcEnv(gym.Env):
+@@ -310,7 +310,7 @@ class UsvAsmcEnv(gym.Env):
+         boat_height = 20
+ 
+         if self.viewer is None:
+-            from gym.envs.classic_control import rendering
++            from gymnasium.envs.classic_control import rendering
+             self.viewer = rendering.Viewer(screen_width, screen_height)
+ 
+             clearance = 10
+diff --git a/gym_usv/envs/usv_asmc_ye_int_env.py b/gym_usv/envs/usv_asmc_ye_int_env.py
+index 787160b..bf4588d 100644
+--- a/gym_usv/envs/usv_asmc_ye_int_env.py
++++ b/gym_usv/envs/usv_asmc_ye_int_env.py
+@@ -6,9 +6,9 @@ Adaptive Sliding Mode Controller to train guidance
+ laws on the OpenAI Gym library.
+ """
+ 
+-import gym
+-from gym import error, spaces, utils
+-from gym.utils import seeding
++import gymnasium as gym
++from gymnasium import error, spaces, utils
++from gymnasium.utils import seeding
+ import numpy as np
+ 
+ class UsvAsmcYeIntEnv(gym.Env):
+@@ -309,7 +309,7 @@ class UsvAsmcYeIntEnv(gym.Env):
+         boat_height = 20
+ 
+         if self.viewer is None:
+-            from gym.envs.classic_control import rendering
++            from gymnasium.envs.classic_control import rendering
+             self.viewer = rendering.Viewer(screen_width, screen_height)
+ 
+             clearance = 10
+diff --git a/gym_usv/envs/usv_pid_env.py b/gym_usv/envs/usv_pid_env.py
+index d1ffccc..0954712 100644
+--- a/gym_usv/envs/usv_pid_env.py
++++ b/gym_usv/envs/usv_pid_env.py
+@@ -6,9 +6,9 @@ PID Controller to train guidance laws on the
+ OpenAI Gym library.
+ """
+ 
+-import gym
+-from gym import error, spaces, utils
+-from gym.utils import seeding
++import gymnasium as gym
++from gymnasium import error, spaces, utils
++from gymnasium.utils import seeding
+ import numpy as np
+ 
+ class UsvPidEnv(gym.Env):
+@@ -289,7 +289,7 @@ class UsvPidEnv(gym.Env):
+         boat_height = 20
+ 
+         if self.viewer is None:
+-            from gym.envs.classic_control import rendering
++            from gymnasium.envs.classic_control import rendering
+             self.viewer = rendering.Viewer(screen_width, screen_height)
+ 
+             clearance = 10
+diff --git a/notebooks/test_env.ipynb b/notebooks/test_env.ipynb
+index 8007ac4..0e88ae3 100644
+--- a/notebooks/test_env.ipynb
++++ b/notebooks/test_env.ipynb
+@@ -79,7 +79,7 @@
+  ],
+  "metadata": {
+   "kernelspec": {
+-   "display_name": "Python 3 (ipykernel)",
++   "display_name": "py",
+    "language": "python",
+    "name": "python3"
+   },
+@@ -93,7 +93,7 @@
+    "name": "python",
+    "nbconvert_exporter": "python",
+    "pygments_lexer": "ipython3",
+-   "version": "3.11.4"
++   "version": "3.10.20"
+   }
+  },
+  "nbformat": 4,
+diff --git a/setup.py b/setup.py
+index 65c2edf..8ce0ab4 100644
+--- a/setup.py
++++ b/setup.py
+@@ -2,6 +2,7 @@ from setuptools import setup
+ 
+ setup(name='gym_usv',
+       version='0.0.1',
+-      install_requires=['gym>=0.2.3'],
++      # install_requires=['gym>=0.2.3'],
++      install_requires=['gymnasium>=0.26.0'],
+       py_modules=[]
+ )
+diff --git a/train_test/sb3_train.py b/train_test/sb3_train.py
+index 351a38e..e0fad6e 100644
+--- a/train_test/sb3_train.py
++++ b/train_test/sb3_train.py
+@@ -1,4 +1,15 @@
++import sys
+ import os
++
++# 获取项目根目录（脚本的上级目录）
++script_dir = os.path.dirname(os.path.abspath(__file__))
++project_root = os.path.dirname(script_dir)  # /home/cheng/Desktop/gym-usv
++
++# 强制插入到 sys.path 最前面
++if project_root not in sys.path:
++    sys.path.insert(0, project_root)
++    print(f"[DEBUG] Added {project_root} to sys.path")
++    
+ import gymnasium as gym
+ from stable_baselines3 import PPO, SAC
+ from stable_baselines3.common.vec_env import DummyVecEnv
+diff --git a/train_test/sb3_train_vec.py b/train_test/sb3_train_vec.py
+index 7e80989..6e05267 100644
+--- a/train_test/sb3_train_vec.py
++++ b/train_test/sb3_train_vec.py
+@@ -1,13 +1,25 @@
++import sys
+ import os
+-import gymnasium as gym
++
++# 获取项目根目录（脚本的上级目录）
++script_dir = os.path.dirname(os.path.abspath(__file__))
++project_root = os.path.dirname(script_dir)  # /home/cheng/Desktop/gym-usv
++
++# 强制插入到 sys.path 最前面
++if project_root not in sys.path:
++    sys.path.insert(0, project_root)
++    print(f"[DEBUG] Added {project_root} to sys.path")
++
++# 现在导入 gym_usv
++import gym_usv
+ from stable_baselines3 import PPO, SAC
+ from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
+ import wandb
+ from stable_baselines3.common.callbacks import BaseCallback
+ from stable_baselines3.common.env_util import make_vec_env
+ from stable_baselines3.common.vec_env import VecFrameStack, VecVideoRecorder
+-from gymnasium.wrappers.record_video import capped_cubic_video_schedule
+-import gym_usv
++# from gymnasium.wrappers.record_video import capped_cubic_video_schedule
++import gymnasium as gym
+ from torch import nn
+ from wandb_callback import WandbCallback
+ from config import config_sac, config_ppo

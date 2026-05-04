@@ -1,0 +1,984 @@
+diff --git a/gym_usv/__init__.py b/gym_usv/__init__.py
+index 864fb5e..efb4b63 100644
+--- a/gym_usv/__init__.py
++++ b/gym_usv/__init__.py
+@@ -5,6 +5,11 @@ register(
+     entry_point='gym_usv.envs:UsvAsmcEnv'
+ )
+ 
++register(
++    id='usv-asmc-advanced-v0',
++    entry_point='gym_usv.envs.usv_asmc_env_advanced:UsvAsmcEnvAdvanced',
++)
++
+ register(
+     id='usv-pid-v0',
+     entry_point='gym_usv.envs:UsvPidEnv'
+diff --git a/gym_usv/__pycache__/__init__.cpython-35.pyc b/gym_usv/__pycache__/__init__.cpython-35.pyc
+deleted file mode 100644
+index 25db738..0000000
+Binary files a/gym_usv/__pycache__/__init__.cpython-35.pyc and /dev/null differ
+diff --git a/gym_usv/envs/__init__.py b/gym_usv/envs/__init__.py
+index 2ee13cc..180b3a2 100644
+--- a/gym_usv/envs/__init__.py
++++ b/gym_usv/envs/__init__.py
+@@ -1,7 +1,7 @@
+ from gym_usv.envs.usv_asmc_env import UsvAsmcEnv
+ from gym_usv.envs.usv_pid_env import UsvPidEnv
+ from gym_usv.envs.usv_asmc_ye_int_env import UsvAsmcYeIntEnv
+-from gym_usv.envs.usv_asmc_ca_env import UsvAsmcCaEnv
++# from gym_usv.envs.usv_asmc_ca_env import UsvAsmcCaEnv
+ from gym_usv.envs.simple_env import UsvSimpleEnv
+ from gym_usv.envs.simple_env_asmc import UsvSimpleASMCEnv
+-from gym_usv.envs.simple_env_aitsmc import UsvSimpleAITSMCEnv
+\ No newline at end of file
++# from gym_usv.envs.simple_env_aitsmc import UsvSimpleAITSMCEnv
+\ No newline at end of file
+diff --git a/gym_usv/envs/__pycache__/__init__.cpython-35.pyc b/gym_usv/envs/__pycache__/__init__.cpython-35.pyc
+deleted file mode 100644
+index 8834a55..0000000
+Binary files a/gym_usv/envs/__pycache__/__init__.cpython-35.pyc and /dev/null differ
+diff --git a/gym_usv/envs/__pycache__/usv_asmc_env.cpython-35.pyc b/gym_usv/envs/__pycache__/usv_asmc_env.cpython-35.pyc
+deleted file mode 100644
+index bbee86b..0000000
+Binary files a/gym_usv/envs/__pycache__/usv_asmc_env.cpython-35.pyc and /dev/null differ
+diff --git a/gym_usv/envs/__pycache__/usv_asmc_ye_int_env.cpython-35.pyc b/gym_usv/envs/__pycache__/usv_asmc_ye_int_env.cpython-35.pyc
+deleted file mode 100644
+index 9381fec..0000000
+Binary files a/gym_usv/envs/__pycache__/usv_asmc_ye_int_env.cpython-35.pyc and /dev/null differ
+diff --git a/gym_usv/envs/__pycache__/usv_pid_env.cpython-35.pyc b/gym_usv/envs/__pycache__/usv_pid_env.cpython-35.pyc
+deleted file mode 100644
+index 6f25aa1..0000000
+Binary files a/gym_usv/envs/__pycache__/usv_pid_env.cpython-35.pyc and /dev/null differ
+diff --git a/gym_usv/envs/simple_env.py b/gym_usv/envs/simple_env.py
+index f1c05ed..57b2fe9 100644
+--- a/gym_usv/envs/simple_env.py
++++ b/gym_usv/envs/simple_env.py
+@@ -1,8 +1,10 @@
+ import gymnasium as gym
+ from gymnasium import spaces
+ import numpy as np
+-from gym_usv.envs import UsvAsmcCaEnv
++# from gym_usv.envs import UsvAsmcCaEnv
++# from .usv_asmc_ca_env import UsvAsmcCaEnv
+ from . import simple_env_visualizer
++from numba import njit  # 用于加速底层的距离计算
+ 
+ class UsvSimpleEnv(gym.Env):
+     metadata = {"render_modes": ["human", "rgb_array"], "render_fps": 30}
+@@ -26,9 +28,9 @@ class UsvSimpleEnv(gym.Env):
+         # )
+         self.observation_space = spaces.Box(-1, 1, shape=(15 + self.sensor_count,), dtype=np.float32)
+ 
+-        # dU, dR
++        # dU, dR 
+         self.action_space = spaces.Box(np.array([0.2, -1]), np.array([1, 1]), shape=(2,), dtype=np.float32)
+-        # u, v, r
++        # u, v, r 
+         self.max_action = np.array([3, 0, 3])
+         self.reference_velocity = 0
+         self.max_acceleration = np.array([1.75, 0, 3])
+@@ -200,14 +202,39 @@ class UsvSimpleEnv(gym.Env):
+ 
+         return reward, reward_info
+ 
++    # def _compute_sensor_measurment(self):
++    #     obs_x, obs_y = self.obstacle_positions[:, 0], self.obstacle_positions[:, 1]
++    #     obstacle_distances = np.hypot(obs_x - self.position[0],
++    #                                   obs_y - self.position[1]) - self.obstacle_radius
++
++    #     obstacle_distances = obstacle_distances.reshape(-1)
++
++    #     sensors = UsvAsmcCaEnv.compute_sensor_measurments(
++    #         self.position,
++    #         self.sensor_count,
++    #         self.sensor_max_range,
++    #         self.obstacle_radius,
++    #         self.sensor_resolution,
++    #         obs_x.reshape(-1, 1),
++    #         obs_y.reshape(-1, 1),
++    #         self.obstacle_n,
++    #         obstacle_distances
++    #     )
++
++    #     if self.ignore_obstacles:
++    #         obstacle_distances = np.ones(1)
++    #         sensors[:,1] = np.full(self.sensor_count, self.sensor_max_range)
++
++    #     return obstacle_distances, sensors
++
+     def _compute_sensor_measurment(self):
+         obs_x, obs_y = self.obstacle_positions[:, 0], self.obstacle_positions[:, 1]
+         obstacle_distances = np.hypot(obs_x - self.position[0],
+                                       obs_y - self.position[1]) - self.obstacle_radius
+-
+         obstacle_distances = obstacle_distances.reshape(-1)
+ 
+-        sensors = UsvAsmcCaEnv.compute_sensor_measurments(
++        # 注意这里改为调用 self (或者 UsvSimpleEnv)
++        sensors = self.compute_sensor_measurments(
+             self.position,
+             self.sensor_count,
+             self.sensor_max_range,
+@@ -225,6 +252,58 @@ class UsvSimpleEnv(gym.Env):
+ 
+         return obstacle_distances, sensors
+ 
++    @staticmethod
++    def compute_sensor_measurments(position, sensor_count, sensor_max_range, radius, lidar_resolution, posx, posy,
++                                   num_obs, distance):
++        x, y, psi = position[0], position[1], position[2]
++        obs_order = np.argsort(distance)  # 按距离排序
++
++        # 初始化传感器射线
++        sensors = np.vstack((-np.pi * 2 / 3 + np.arange(sensor_count) * lidar_resolution,
++                             np.ones(sensor_count) * sensor_max_range)).T
++        sensors[:, 0] += psi
++        sensor_angles = sensors[:, 0]
++
++        obstacle_positions = np.hstack((posx, posy))[obs_order]
++        boat_position = np.array([x, y])
++        
++        # 调用类内部的坐标转换
++        ned_obstacle_positions = UsvSimpleEnv.compute_obstacle_positions(sensor_angles, obstacle_positions, boat_position)
++
++        # 调用底层加速计算
++        new_dist = UsvSimpleEnv._compute_sensor_distances(sensor_max_range, num_obs, sensors, radius,
++                                                          ned_obstacle_positions, obs_order)
++        sensors[:, 1] = new_dist
++        return sensors
++
++    @staticmethod
++    def compute_obstacle_positions(sensor_angles, obstacle_pos, boat_pos):
++        sensor_angle_len = len(sensor_angles)
++        c, s = np.cos(sensor_angles), np.sin(sensor_angles)
++        # 生成旋转矩阵
++        rm = np.linalg.inv(np.array([c, -s, s, c]).T.reshape(sensor_angle_len, 2, 2))
++        n = obstacle_pos - boat_pos
++        obs_pos = np.inner(rm, n).transpose(0, 2, 1)
++        obs_pos[:, :, 1] *= -1  # y 轴反转
++        return obs_pos
++
++    @staticmethod
++    @njit
++    def _compute_sensor_distances(sensor_max_range, num_obs, sensors, radius, ned_obstacle_positions, obs_order):
++        new_distances = np.full(len(sensors), sensor_max_range, np.float64)
++        for i in range(len(sensors)):
++            for j in range(num_obs):
++                (obs_x, obs_y) = ned_obstacle_positions[i][j]
++                obs_idx = obs_order[j]
++                if obs_x < 0: continue # 障碍物在传感器后方
++                delta = (radius[obs_idx] * radius[obs_idx]) - (obs_y * obs_y)
++                if delta < 0: continue
++                new_distance = obs_x - np.sqrt(delta)
++                if new_distance < sensor_max_range:
++                    new_distances[i] = min(new_distance, sensors[i][1])
++                    break
++        return new_distances
++    
+     def reset(self, seed=None, options=None):
+         super().reset(seed=seed)
+ 
+diff --git a/gym_usv/envs/usv_asmc_env.py b/gym_usv/envs/usv_asmc_env.py
+index 7129508..c35ccb0 100644
+--- a/gym_usv/envs/usv_asmc_env.py
++++ b/gym_usv/envs/usv_asmc_env.py
+@@ -1,21 +1,22 @@
+ """
+-@author: Alejandro Gonzalez 
+-
++@author: Integrated by Assistant
+ Environment of an Unmanned Surface Vehicle with an
+-Adaptive Sliding Mode Controller to train guidance
+-laws on the OpenAI Gym library.
++Adaptive Sliding Mode Controller and Lidar-based Collision Avoidance.
+ """
+ 
+-import gym
+-from gym import error, spaces, utils
+-from gym.utils import seeding
++import gymnasium as gym
++from gymnasium import error, spaces
+ import numpy as np
++from numba import njit
+ 
+-class UsvAsmcEnv(gym.Env):
+-    metadata = {'render.modes': ['human', 'rgb-array'], 'render_fps': 30}
++class UsvAsmcEnvAdvanced(gym.Env):
++    metadata = {'render_modes': ['human', 'rgb_array'], 'render_fps': 30}
+ 
+-    def __init__(self):
++    def __init__(self, render_mode=None):
++        super().__init__()
++        self.render_mode = render_mode
+ 
++        # ================= ASMC 动力学参数 =================
+         self.integral_step = 0.01
+         self.min_speed = 0.3
+         self.X_u_dot = -2.25
+@@ -52,6 +53,18 @@ class UsvAsmcEnv(gym.Env):
+         self.k_ye = 0.5
+         self.sigma_ye = 1.
+ 
++        # ================= 激光雷达与障碍物参数 =================
++        self.sensor_count = 128
++        self.sensor_span = (2 / 3) * (2 * np.pi) # 雷达视角跨度
++        self.sensor_max_range = 30.0             # 雷达最大探测距离
++        self.sensor_resolution = self.sensor_span / self.sensor_count
++        
++        self.obstacle_n = 0
++        self.obstacle_positions = None
++        self.obstacle_radius = None
++        self.sensor_data = np.zeros(shape=(self.sensor_count, 2))
++
++        # ================= 状态记录 =================
+         self.state = None
+         self.velocity = None
+         self.position = None
+@@ -61,16 +74,14 @@ class UsvAsmcEnv(gym.Env):
+ 
+         self.screen = None
+         self.clock = None
+-        self.isopen = False
+ 
++        # 场地边界
+         self.max_y = 10
+         self.min_y = -10
+         self.max_x = 30
+         self.min_x = -10
+ 
+-        self.viewer = None
+-
+-        #TODO Normalize action
++        # ================= 动作与状态空间 =================
+         self.min_action = -np.pi/2
+         self.max_action = np.pi/2
+ 
+@@ -86,17 +97,92 @@ class UsvAsmcEnv(gym.Env):
+         self.min_psi_ak = -np.pi
+         self.max_psi_ak = np.pi
+ 
+-        self.low_state = np.array([self.min_uv, self.min_uv, self.min_r, self.min_ye, self.min_psi_ak, self.min_action], dtype=np.float32)
+-        self.high_state = np.array([self.max_uv, self.max_uv, self.max_r, self.max_ye, self.max_psi_ak, self.max_action], dtype=np.float32)
+-
+-        self.action_space = spaces.Box(low=self.min_action, high=self.max_action,
+-                                       shape=(1,), dtype=np.float32)
+-
+-        self.observation_space = spaces.Box(low=self.low_state, high=self.high_state,
+-                                            dtype=np.float32)
+-
+-
++        # 基础 6 维状态 (u, v_ak, r, ye, psi_ak, action_last)
++        base_low_state = np.array([self.min_uv, self.min_uv, self.min_r, self.min_ye, self.min_psi_ak, self.min_action], dtype=np.float32)
++        base_high_state = np.array([self.max_uv, self.max_uv, self.max_r, self.max_ye, self.max_psi_ak, self.max_action], dtype=np.float32)
++
++        # 加入 128 维雷达数据 (归一化到 0~1)
++        self.low_state = np.concatenate([base_low_state, np.zeros(self.sensor_count, dtype=np.float32)])
++        self.high_state = np.concatenate([base_high_state, np.ones(self.sensor_count, dtype=np.float32)])
++
++        self.action_space = spaces.Box(low=self.min_action, high=self.max_action, shape=(1,), dtype=np.float32)
++        self.observation_space = spaces.Box(low=self.low_state, high=self.high_state, dtype=np.float32)
++
++    # ==================== 核心激光雷达计算逻辑 ====================
++    def _compute_sensor_measurement(self):
++        if self.obstacle_n == 0:
++            obstacle_distances = np.array([self.sensor_max_range])
++            sensors = np.zeros((self.sensor_count, 2))
++            sensors[:, 1] = self.sensor_max_range
++            return obstacle_distances, sensors
++
++        obs_x, obs_y = self.obstacle_positions[:, 0], self.obstacle_positions[:, 1]
++        obstacle_distances = np.hypot(obs_x - self.position[0], obs_y - self.position[1]) - self.obstacle_radius
++        obstacle_distances = obstacle_distances.reshape(-1)
++
++        sensors = self.compute_sensor_measurements(
++            self.position,
++            self.sensor_count,
++            self.sensor_max_range,
++            self.obstacle_radius,
++            self.sensor_resolution,
++            obs_x.reshape(-1, 1),
++            obs_y.reshape(-1, 1),
++            self.obstacle_n,
++            obstacle_distances
++        )
++        return obstacle_distances, sensors
++
++    @staticmethod
++    def compute_sensor_measurements(position, sensor_count, sensor_max_range, radius, lidar_resolution, posx, posy, num_obs, distance):
++        x, y, psi = position[0], position[1], position[2]
++        obs_order = np.argsort(distance)
++
++        sensors = np.vstack((-np.pi * 2 / 3 + np.arange(sensor_count) * lidar_resolution,
++                             np.ones(sensor_count) * sensor_max_range)).T
++        sensors[:, 0] += psi
++        sensor_angles = sensors[:, 0]
++
++        obstacle_positions = np.hstack((posx, posy))[obs_order]
++        boat_position = np.array([x, y])
++        
++        ned_obstacle_positions = UsvAsmcEnvAdvanced.compute_obstacle_positions(sensor_angles, obstacle_positions, boat_position)
++        new_dist = UsvAsmcEnvAdvanced._compute_sensor_distances(sensor_max_range, num_obs, sensors, radius, ned_obstacle_positions, obs_order)
++        sensors[:, 1] = new_dist
++        return sensors
++
++    @staticmethod
++    def compute_obstacle_positions(sensor_angles, obstacle_pos, boat_pos):
++        sensor_angle_len = len(sensor_angles)
++        c, s = np.cos(sensor_angles), np.sin(sensor_angles)
++        rm = np.linalg.inv(np.array([c, -s, s, c]).T.reshape(sensor_angle_len, 2, 2))
++        n = obstacle_pos - boat_pos
++        obs_pos = np.inner(rm, n).transpose(0, 2, 1)
++        obs_pos[:, :, 1] *= -1
++        return obs_pos
++
++    @staticmethod
++    @njit
++    def _compute_sensor_distances(sensor_max_range, num_obs, sensors, radius, ned_obstacle_positions, obs_order):
++        new_distances = np.full(len(sensors), sensor_max_range, np.float64)
++        for i in range(len(sensors)):
++            for j in range(num_obs):
++                (obs_x, obs_y) = ned_obstacle_positions[i][j]
++                obs_idx = obs_order[j]
++                if obs_x < 0: continue
++                delta = (radius[obs_idx] * radius[obs_idx]) - (obs_y * obs_y)
++                if delta < 0: continue
++                new_distance = obs_x - np.sqrt(delta)
++                if new_distance < sensor_max_range:
++                    new_distances[i] = min(new_distance, sensors[i][1])
++                    break
++        return new_distances
++
++    # ==================== 物理与逻辑步进 ====================
+     def step(self, action):
++        if isinstance(action, np.ndarray):
++            action = action.item() 
++
+         state = self.state
+         velocity = self.velocity
+         position = self.position
+@@ -104,7 +190,6 @@ class UsvAsmcEnv(gym.Env):
+         last = self.last
+         target = self.target
+ 
+-
+         u, v_ak, r_ak, ye, psi_ak, action_last = state
+         u, v, r = velocity
+         x, y, psi = position
+@@ -129,14 +214,10 @@ class UsvAsmcEnv(gym.Env):
+             Xu = 64.55
+             Xuu = -70.92
+ 
+-        Yv = 0.5*(-40*1000*abs(upsilon[1])) * \
+-            (1.1+0.0045*(1.01/0.09) - 0.1*(0.27/0.09)+0.016*(np.power((0.27/0.09), 2)))
+-        Yr = 6*(-3.141592*1000) * \
+-            np.sqrt(np.power(upsilon[0], 2)+np.power(upsilon[1], 2))*0.09*0.09*1.01
+-        Nv = 0.06*(-3.141592*1000) * \
+-            np.sqrt(np.power(upsilon[0], 2)+np.power(upsilon[1], 2))*0.09*0.09*1.01
+-        Nr = 0.02*(-3.141592*1000) * \
+-            np.sqrt(np.power(upsilon[0], 2)+np.power(upsilon[1], 2))*0.09*0.09*1.01*1.01
++        Yv = 0.5*(-40*1000*abs(upsilon[1])) * (1.1+0.0045*(1.01/0.09) - 0.1*(0.27/0.09)+0.016*(np.power((0.27/0.09), 2)))
++        Yr = 6*(-3.141592*1000) * np.sqrt(np.power(upsilon[0], 2)+np.power(upsilon[1], 2))*0.09*0.09*1.01
++        Nv = 0.06*(-3.141592*1000) * np.sqrt(np.power(upsilon[0], 2)+np.power(upsilon[1], 2))*0.09*0.09*1.01
++        Nr = 0.02*(-3.141592*1000) * np.sqrt(np.power(upsilon[0], 2)+np.power(upsilon[1], 2))*0.09*0.09*1.01*1.01
+ 
+         g_u = 1 / (self.m - self.X_u_dot)
+         g_psi = 1 / (self.Iz - self.N_r_dot)
+@@ -149,9 +230,7 @@ class UsvAsmcEnv(gym.Env):
+         e_psi_dot = 0 - upsilon[2]
+ 
+         abs_e_psi = np.abs(e_psi)
+-
+         u_psi = 1/(1 + np.exp(10*(abs_e_psi*(2/np.pi) - 0.5)))
+-
+         u_d_high = (desired_speed - self.min_speed)*u_psi + self.min_speed
+         u_d = u_d_high
+ 
+@@ -179,223 +258,228 @@ class UsvAsmcEnv(gym.Env):
+         Tport = (Tx / 2) + (Tz / self.B)
+         Tstbd = (Tx / (2*self.c)) - (Tz / (self.B*self.c))
+ 
+-        Tport = np.where(np.greater(Tport, 36.5), 36.5, Tport)
+-        Tport = np.where(np.less(Tport, -30), -30, Tport)
+-        Tstbd = np.where(np.greater(Tstbd, 36.5), 36.5, Tstbd)
+-        Tstbd = np.where(np.less(Tstbd, -30), -30, Tstbd)
++        Tport = float(np.clip(Tport, -30, 36.5))
++        Tstbd = float(np.clip(Tstbd, -30, 36.5))
+ 
+         M = np.array([[self.m - self.X_u_dot, 0, 0],
+                       [0, self.m - self.Y_v_dot, 0 - self.Y_r_dot],
+                       [0, 0 - self.N_v_dot, self.Iz - self.N_r_dot]])
+-
+         T = np.array([Tport + self.c*Tstbd, 0, 0.5*self.B*(Tport - self.c*Tstbd)], dtype=np.float32)
+-
+         CRB = np.array([[0, 0, 0 - self.m * upsilon[1]],
+                         [0, 0, self.m * upsilon[0]],
+                         [self.m * upsilon[1], 0 - self.m * upsilon[0], 0]], dtype=np.float32)
+-
+         CA = np.array([[0, 0, 2 * ((self.Y_v_dot*upsilon[1]) + ((self.Y_r_dot + self.N_v_dot)/2) * upsilon[2])],
+                        [0, 0, 0 - self.X_u_dot * self.m * upsilon[0]],
+                        [2*(((0 - self.Y_v_dot) * upsilon[1]) - ((self.Y_r_dot+self.N_v_dot)/2) * upsilon[2]), self.X_u_dot * self.m * upsilon[0], 0]], dtype=np.float32)
+-
+         C = CRB + CA
+ 
+-        Dl = np.array([[0 - Xu, 0, 0],
+-                       [0, 0 - Yv, 0 - Yr],
+-                       [0, 0 - Nv, 0 - Nr]], dtype=np.float32)
+-
++        Dl = np.array([[0 - Xu, 0, 0], [0, 0 - Yv, 0 - Yr], [0, 0 - Nv, 0 - Nr]], dtype=np.float32)
+         Dn = np.array([[Xuu * abs(upsilon[0]), 0, 0],
+-                       [0, self.Yvv * abs(upsilon[1]) + self.Yvr * abs(upsilon[2]), self.Yrv *
+-                        abs(upsilon[1]) + self.Yrr * abs(upsilon[2])],
++                       [0, self.Yvv * abs(upsilon[1]) + self.Yvr * abs(upsilon[2]), self.Yrv * abs(upsilon[1]) + self.Yrr * abs(upsilon[2])],
+                        [0, self.Nvv * abs(upsilon[1]) + self.Nvr * abs(upsilon[2]), self.Nrv * abs(upsilon[1]) + self.Nrr * abs(upsilon[2])]], dtype=np.float32)
+-
+         D = Dl - Dn
+ 
+-        upsilon_dot = np.matmul(np.linalg.inv(
+-            M), (T - np.matmul(C, upsilon) - np.matmul(D, upsilon)))
+-        upsilon = (self.integral_step) * (upsilon_dot +
+-                                               upsilon_dot_last)/2 + upsilon  # integral
++        upsilon_dot = np.matmul(np.linalg.inv(M), (T - np.matmul(C, upsilon) - np.matmul(D, upsilon)))
++        upsilon = (self.integral_step) * (upsilon_dot + upsilon_dot_last)/2 + upsilon
+         upsilon_dot_last = upsilon_dot
+ 
+         J = np.array([[np.cos(eta[2]), -np.sin(eta[2]), 0],
+                       [np.sin(eta[2]), np.cos(eta[2]), 0],
+                       [0, 0, 1]], dtype=np.float32)
+-
+-        eta_dot = np.matmul(J, upsilon)  # transformation into local reference frame
+-        eta = (self.integral_step)*(eta_dot+eta_dot_last)/2 + eta  # integral
++        eta_dot = np.matmul(J, upsilon)
++        eta = (self.integral_step)*(eta_dot+eta_dot_last)/2 + eta
+         eta_dot_last = eta_dot
+ 
+         psi = eta[2]
+         psi = np.where(np.greater(np.abs(psi), np.pi), (np.sign(psi))*(np.abs(psi)-2*np.pi), psi)
+-
+         psi_ak = psi - ak
+         psi_ak = np.where(np.greater(np.abs(psi_ak), np.pi), (np.sign(psi_ak))*(np.abs(psi_ak)-2*np.pi), psi_ak)
+ 
+-        ye = -(eta[0] - x_0)*np.math.sin(ak) + (eta[1] - y_0)*np.math.cos(ak)
++        ye = -(eta[0] - x_0)*np.sin(ak) + (eta[1] - y_0)*np.cos(ak)
+         ye_abs = np.abs(ye)
+ 
+-        reward = self.compute_reward(ye_abs, psi_ak, action_dot)
+-
+         u_ak, v_ak = self.body_to_path(upsilon[0], upsilon[1], psi_ak)
+-
+-        if ye_abs > self.max_ye or np.abs(eta[0]) > self.max_x:
+-            done = True
+-            reward = -1
+-        else:
+-            done = False
+-
++        
++        # 更新状态变量 (物理层)
+         self.state = np.array([upsilon[0], v_ak, upsilon[2], ye, psi_ak, action_last], dtype=np.float32)
+         self.velocity = np.array([upsilon[0], upsilon[1], upsilon[2]], dtype=np.float32)
+         self.position = np.array([eta[0], eta[1], psi], dtype=np.float32)
+         self.aux_vars = np.array([e_u_int, Ka_u, Ka_psi], dtype=np.float32)
+-        self.last = np.array([eta_dot_last[0], eta_dot_last[1], eta_dot_last[2], upsilon_dot_last[0], upsilon_dot_last[1], upsilon_dot_last[2], e_u_last, Ka_dot_u_last, Ka_dot_psi_last], dtype=np.float32)
+-
+-        state = self.state.reshape(self.observation_space.shape[0]).astype(np.float32)
++        
++        e_u_last = e_u 
++        self.last = np.array([eta_dot_last[0], eta_dot_last[1], eta_dot_last[2], 
++                             upsilon_dot_last[0], upsilon_dot_last[1], upsilon_dot_last[2], 
++                             e_u_last, Ka_dot_u_last, Ka_dot_psi_last], dtype=np.float32)
++
++        # ==================== 感知与碰撞检测 ====================
++        obstacle_distances, self.sensor_data = self._compute_sensor_measurement()
++        min_dist = np.min(obstacle_distances)
++        
++        # 计算基础物理奖励
++        reward = float(self.compute_reward(ye_abs, psi_ak, action_dot))
++        
++        terminated = False
++        collision = False
++
++        # 碰撞惩罚与避障引导
++        if min_dist < 0.2:
++            collision = True
++            terminated = True
++            reward = -50.0  # 碰撞巨大惩罚
++        elif min_dist < 2.0:
++            reward -= (2.0 - min_dist) * 0.5  # 距离障碍物越近，惩罚逐渐增加
++            
++        # 越界或误差过大
++        if ye_abs > self.max_ye or np.abs(eta[0]) > self.max_x:
++            terminated = True
++            reward = -10.0 if not collision else reward
+ 
+-        return state, reward, done, {}
++        truncated = False
+ 
++        # 合并 雷达数据 到 状态输出
++        sensor_obs = (self.sensor_data[:, 1] / self.sensor_max_range).astype(np.float32)
++        obs = np.concatenate([self.state, sensor_obs]).astype(np.float32)
++        info = {} 
+ 
+-    def reset(self):
++        return obs, reward, terminated, truncated, info
+ 
+-        x = np.random.uniform(low=-2.5, high=2.5)
+-        y = np.random.uniform(low=-2.5, high=2.5)
+-        psi = np.random.uniform(low=-np.pi, high=np.pi)
+-        eta = np.array([x, y])
++    def reset(self, seed=None, options=None):
++        super().reset(seed=seed)
++        
++        x = self.np_random.uniform(low=-2.5, high=2.5)
++        y = self.np_random.uniform(low=-2.5, high=2.5)
++        psi = self.np_random.uniform(low=-np.pi, high=np.pi)
++        
+         upsilon = np.array([0.,0.,0.])
+         eta_dot_last = np.array([0.,0.,0.])
+         upsilon_dot_last = np.array([0.,0.,0.])
+-        e_u_int = 0.
+-        Ka_u = 0.
+-        Ka_psi = 0.
+-        e_u_last = 0.
+-        Ka_dot_u_last = 0.
+-        Ka_dot_psi_last = 0.
+-        action_last = 0.
+-
+-        x_0 = np.random.uniform(low=-2.5, high=2.5)
+-        y_0 = np.random.uniform(low=-2.5, high=2.5)
+-        x_d = np.random.uniform(low=15, high=30)
+-        y_d = y_0
+-        desired_speed = np.random.uniform(low=1.4, high=2.4)
++        e_u_int = Ka_u = Ka_psi = e_u_last = Ka_dot_u_last = Ka_dot_psi_last = action_last = 0.
+ 
+-        ak = np.math.atan2(y_d-y_0,x_d-x_0)
+-        ak = np.float32(ak)
++        x_0 = self.np_random.uniform(low=-2.5, high=2.5)
++        y_0 = self.np_random.uniform(low=-2.5, high=2.5)
++        x_d = self.np_random.uniform(low=15, high=30)
++        y_d = y_0
++        desired_speed = self.np_random.uniform(low=1.4, high=2.4)
+ 
++        ak = np.arctan2(y_d-y_0, x_d-x_0)
+         psi_ak = psi - ak
+         psi_ak = np.where(np.greater(np.abs(psi_ak), np.pi), np.sign(psi_ak)*(np.abs(psi_ak)-2*np.pi), psi_ak)
+-        psi_ak = np.float32(psi_ak)
+-        ye = -(x - x_0)*np.math.sin(ak) + (y - y_0)*np.math.cos(ak)
++        ye = -(x - x_0)*np.sin(ak) + (y - y_0)*np.cos(ak)
+ 
+         u_ak, v_ak = self.body_to_path(upsilon[0], upsilon[1], psi_ak)
+ 
+         self.state = np.array([upsilon[0], v_ak, upsilon[2], ye, psi_ak, action_last])
+         self.velocity = np.array([upsilon[0], upsilon[1], upsilon[2]])
+-        self.position = np.array([eta[0], eta[1], psi])
++        self.position = np.array([x, y, psi])
+         self.aux_vars = np.array([e_u_int, Ka_u, Ka_psi])
+-        self.last = np.array([eta_dot_last[0], eta_dot_last[1], eta_dot_last[2], upsilon_dot_last[0], upsilon_dot_last[1], upsilon_dot_last[2], e_u_last, Ka_dot_u_last, Ka_dot_psi_last])
++        self.last = np.array([eta_dot_last[0], eta_dot_last[1], eta_dot_last[2], 
++                             upsilon_dot_last[0], upsilon_dot_last[1], upsilon_dot_last[2], 
++                             e_u_last, Ka_dot_u_last, Ka_dot_psi_last])
+         self.target = np.array([x_0, y_0, desired_speed, ak, x_d, y_d])
+ 
+-        state = self.state.reshape(self.observation_space.shape[0]).astype(np.float32)
+-
+-        return state
+-
+-
+-    def render(self, mode='human'):
+-        screen_width = 400
+-        screen_height = 800
+-
+-        world_width = self.max_y - self.min_y
+-        scale = screen_width / world_width
+-        boat_width = 15
+-        boat_height = 20
+-
+-        if self.viewer is None:
+-            from gym.envs.classic_control import rendering
+-            self.viewer = rendering.Viewer(screen_width, screen_height)
+-
+-            clearance = 10
+-            l, r, t, b = -boat_width/2, boat_width/2, boat_height, 0
+-            boat = rendering.FilledPolygon([(l,b), (l,t), (r,t), (r,b)])
+-            boat.add_attr(rendering.Transform(translation=(0, clearance)))
+-            self.boat_trans = rendering.Transform()
+-            boat.add_attr(self.boat_trans)
+-            self.viewer.add_geom(boat)
+-
+-        x_0 = (self.target[0] - self.min_x)*scale
+-        y_0 = (self.target[1] - self.min_y)*scale
+-        x_d = (self.target[4] - self.min_x)*scale
+-        y_d = (self.target[5] - self.min_y)*scale
+-        start = (y_0, x_0)
+-        end = (y_d, x_d)
+-
+-        self.viewer.draw_line(start, end)
+-
+-        x = self.position[0]
+-        y = self.position[1]
+-        psi = self.position[2]
+-
+-        self.boat_trans.set_translation((y-self.min_y)*scale, (x-self.min_x)*scale)
+-        self.boat_trans.set_rotation(-psi)
+-
+-        self.viewer.draw_line(start, end)
+-
+-        return self.viewer.render()
+-
+-    def _create_image_array(self, screen, size):
++        # ==================== 生成随机障碍物 ====================
++        self.obstacle_n = self.np_random.integers(5, 15)
++        self.obstacle_positions = self.np_random.uniform(low=0, high=25, size=(self.obstacle_n, 2))
++        self.obstacle_radius = self.np_random.uniform(0.5, 1.5, size=self.obstacle_n)
++        
++        # 确保障碍物不会生成在船的脸上
++        dists_to_boat = np.hypot(self.obstacle_positions[:, 0] - x, self.obstacle_positions[:, 1] - y)
++        valid_idx = dists_to_boat > 2.0
++        self.obstacle_positions = self.obstacle_positions[valid_idx]
++        self.obstacle_radius = self.obstacle_radius[valid_idx]
++        self.obstacle_n = len(self.obstacle_positions)
++
++        # 初始雷达扫描
++        _, self.sensor_data = self._compute_sensor_measurement()
++        sensor_obs = (self.sensor_data[:, 1] / self.sensor_max_range).astype(np.float32)
++
++        obs = np.concatenate([self.state, sensor_obs]).astype(np.float32)
++        info = {}
++        return obs, info
++
++    def render(self):
+         import pygame
+-
+-        scaled_screen = pygame.transform.smoothscale(screen, size)
+-        return np.transpose(
+-            np.array(pygame.surfarray.pixels3d(scaled_screen)), axes=(1, 0, 2)
+-        )
++        if self.render_mode is None: return
++
++        screen_width = 800
++        screen_height = 400 
++
++        if self.screen is None:
++            pygame.init()
++            if self.render_mode == "human":
++                pygame.display.init()
++                self.screen = pygame.display.set_mode((screen_width, screen_height))
++            else: 
++                self.screen = pygame.Surface((screen_width, screen_height))
++        
++        if self.clock is None: self.clock = pygame.time.Clock()
++
++        world_width = self.max_x - self.min_x
++        world_height = self.max_y - self.min_y
++        scale_x = screen_width / world_width
++        scale_y = screen_height / world_height
++
++        def to_pygame(x, y):
++            px = int((x - self.min_x) * scale_x)
++            py = int((y - self.min_y) * scale_y)
++            return (px, screen_height - py)
++
++        canvas = pygame.Surface((screen_width, screen_height))
++        canvas.fill((200, 230, 255)) 
++
++        start_p = to_pygame(self.target[0], self.target[1])
++        end_p = to_pygame(self.target[4], self.target[5])
++        pygame.draw.line(canvas, (255, 255, 255), start_p, end_p, 2)
++
++        # ==================== 绘制障碍物 ====================
++        if self.obstacle_n > 0:
++            for i in range(self.obstacle_n):
++                obs_x, obs_y = self.obstacle_positions[i]
++                obs_center = to_pygame(obs_x, obs_y)
++                obs_radius_px = int(self.obstacle_radius[i] * scale_x)
++                pygame.draw.circle(canvas, (100, 100, 100), obs_center, obs_radius_px)
++
++        boat_x, boat_y, boat_psi = self.position[0], self.position[1], self.position[2]
++        boat_center = to_pygame(boat_x, boat_y)
++
++        b_l, b_w = 20, 10
++        pts = [(b_l, 0), (-b_l/2, b_w), (-b_l/2, -b_w)]
++        rotated_pts = []
++        for pt in pts:
++            rx = pt[0] * np.cos(-boat_psi) - pt[1] * np.sin(-boat_psi)
++            ry = pt[0] * np.sin(-boat_psi) + pt[1] * np.cos(-boat_psi)
++            rotated_pts.append((boat_center[0] + rx, boat_center[1] + ry))
++
++        pygame.draw.polygon(canvas, (255, 50, 50), rotated_pts)
++
++        if self.render_mode == "human":
++            self.screen.blit(canvas, (0, 0))
++            pygame.event.pump()
++            pygame.display.flip()
++            self.clock.tick(self.metadata["render_fps"])
++        else:
++            return np.transpose(np.array(pygame.surfarray.pixels3d(canvas)), axes=(1, 0, 2))
+ 
+     def close(self):
+         if self.screen is not None:
+             import pygame
+-
+             pygame.display.quit()
+-            self.isopen = False
+             pygame.quit()
+ 
+-        if self.viewer:
+-            self.viewer.close()
+-            self.viewer = None
+-
+     def compute_reward(self, ye, psi_ak, action_dot):
+-
+         psi_ak = np.abs(psi_ak)
+-
+         reward_action = self.w_action*np.math.tanh(-self.c_action*np.power(action_dot, 2))
+         reward_ye = np.where(np.greater(ye, self.sigma_ye), np.exp(-self.k_ye*ye), np.exp(-self.k_ye*np.power(ye, 2)/self.sigma_ye)).item()
+         reward_ak = -np.exp(self.k_ak*(psi_ak - np.pi))
+-
+         reward = np.where(np.less(psi_ak, np.pi/2), reward_action + reward_ye, reward_ak).item()
+-        #reward = reward_action + reward_ye + reward_ak
+         return reward
+ 
+     def body_to_path(self, x2, y2, alpha):
+-        '''
+-        @name: body_to_path
+-        @brief: Coordinate transformation between body and path reference frames.
+-        @param: x2: target x coordinate in body reference frame
+-                y2: target y coordinate in body reference frame
+-        @return: path_x2: target x coordinate in path reference frame
+-                 path_y2: target y coordinate in path reference frame
+-        '''
+         p = np.array([x2, y2])
+         J = self.rotation_matrix(alpha)
+         n = J.dot(p)
+-        path_x2 = n[0]
+-        path_y2 = n[1]
+-        return (path_x2, path_y2)
++        return (n[0], n[1])
+ 
+     def rotation_matrix(self, angle):
+-        '''
+-        @name: rotation_matrix
+-        @brief: Transformation matrix template.
+-        @param: angle: angle of rotation
+-        @return: J: transformation matrix
+-        '''
+-        J = np.array([[np.math.cos(angle), -1*np.math.sin(angle)],
+-                      [np.math.sin(angle), np.math.cos(angle)]])
+-        return (J)
+\ No newline at end of file
++        return np.array([[np.math.cos(angle), -1*np.math.sin(angle)],
++                         [np.math.sin(angle), np.math.cos(angle)]])
+\ No newline at end of file
+diff --git a/gym_usv/envs/usv_asmc_ye_int_env.py b/gym_usv/envs/usv_asmc_ye_int_env.py
+index 787160b..bf4588d 100644
+--- a/gym_usv/envs/usv_asmc_ye_int_env.py
++++ b/gym_usv/envs/usv_asmc_ye_int_env.py
+@@ -6,9 +6,9 @@ Adaptive Sliding Mode Controller to train guidance
+ laws on the OpenAI Gym library.
+ """
+ 
+-import gym
+-from gym import error, spaces, utils
+-from gym.utils import seeding
++import gymnasium as gym
++from gymnasium import error, spaces, utils
++from gymnasium.utils import seeding
+ import numpy as np
+ 
+ class UsvAsmcYeIntEnv(gym.Env):
+@@ -309,7 +309,7 @@ class UsvAsmcYeIntEnv(gym.Env):
+         boat_height = 20
+ 
+         if self.viewer is None:
+-            from gym.envs.classic_control import rendering
++            from gymnasium.envs.classic_control import rendering
+             self.viewer = rendering.Viewer(screen_width, screen_height)
+ 
+             clearance = 10
+diff --git a/gym_usv/envs/usv_pid_env.py b/gym_usv/envs/usv_pid_env.py
+index d1ffccc..0954712 100644
+--- a/gym_usv/envs/usv_pid_env.py
++++ b/gym_usv/envs/usv_pid_env.py
+@@ -6,9 +6,9 @@ PID Controller to train guidance laws on the
+ OpenAI Gym library.
+ """
+ 
+-import gym
+-from gym import error, spaces, utils
+-from gym.utils import seeding
++import gymnasium as gym
++from gymnasium import error, spaces, utils
++from gymnasium.utils import seeding
+ import numpy as np
+ 
+ class UsvPidEnv(gym.Env):
+@@ -289,7 +289,7 @@ class UsvPidEnv(gym.Env):
+         boat_height = 20
+ 
+         if self.viewer is None:
+-            from gym.envs.classic_control import rendering
++            from gymnasium.envs.classic_control import rendering
+             self.viewer = rendering.Viewer(screen_width, screen_height)
+ 
+             clearance = 10
+diff --git a/notebooks/test_env.ipynb b/notebooks/test_env.ipynb
+index 8007ac4..0e88ae3 100644
+--- a/notebooks/test_env.ipynb
++++ b/notebooks/test_env.ipynb
+@@ -79,7 +79,7 @@
+  ],
+  "metadata": {
+   "kernelspec": {
+-   "display_name": "Python 3 (ipykernel)",
++   "display_name": "py",
+    "language": "python",
+    "name": "python3"
+   },
+@@ -93,7 +93,7 @@
+    "name": "python",
+    "nbconvert_exporter": "python",
+    "pygments_lexer": "ipython3",
+-   "version": "3.11.4"
++   "version": "3.10.20"
+   }
+  },
+  "nbformat": 4,
+diff --git a/setup.py b/setup.py
+index 65c2edf..8ce0ab4 100644
+--- a/setup.py
++++ b/setup.py
+@@ -2,6 +2,7 @@ from setuptools import setup
+ 
+ setup(name='gym_usv',
+       version='0.0.1',
+-      install_requires=['gym>=0.2.3'],
++      # install_requires=['gym>=0.2.3'],
++      install_requires=['gymnasium>=0.26.0'],
+       py_modules=[]
+ )
+diff --git a/train_test/config.py b/train_test/config.py
+index 6aab1b5..13ce6ac 100644
+--- a/train_test/config.py
++++ b/train_test/config.py
+@@ -31,7 +31,7 @@ config_sac = {
+         log_std_init=-3,
+         net_arch=[400, 300]
+     ),
+-    "lambda_t": 10,
+-    "lambda_s": 5,
+-    "eps_s": 0.1
++    # "lambda_t": 10,
++    # "lambda_s": 5,
++    # "eps_s": 0.1
+ }
+\ No newline at end of file
+diff --git a/train_test/sb3_train.py b/train_test/sb3_train.py
+index 351a38e..09f3931 100644
+--- a/train_test/sb3_train.py
++++ b/train_test/sb3_train.py
+@@ -1,4 +1,15 @@
++import sys
+ import os
++
++# 获取项目根目录（脚本的上级目录）
++script_dir = os.path.dirname(os.path.abspath(__file__))
++project_root = os.path.dirname(script_dir)  # /home/cheng/Desktop/gym-usv
++
++# 强制插入到 sys.path 最前面
++if project_root not in sys.path:
++    sys.path.insert(0, project_root)
++    print(f"[DEBUG] Added {project_root} to sys.path")
++    
+ import gymnasium as gym
+ from stable_baselines3 import PPO, SAC
+ from stable_baselines3.common.vec_env import DummyVecEnv
+@@ -9,7 +20,8 @@ from torch import nn
+ from wandb_callback import WandbCallback
+ from config import config_sac
+ 
+-env_name = "usv-simple"
++# env_name = "usv-asmc-v0"
++env_name = "usv-asmc-advanced-v0"
+ total_timesteps = 10e6
+ 
+ config = config_sac
+@@ -21,6 +33,7 @@ run = wandb.init(
+     save_code=True,  # optional
+ )
+ 
++# 录制视频，查看运行过程
+ class VideoCallback(BaseCallback):
+     def __init__(self, verbose=0):
+         super(VideoCallback, self).__init__(verbose)
+@@ -34,12 +47,13 @@ class VideoCallback(BaseCallback):
+         pass
+ 
+     def _on_step(self) -> bool:
+-        pass
++        return True
+ 
+     def _on_rollout_end(self) -> None:
+         for filename in os.listdir(f"videos/{run.id}"):
+             if filename not in self.video_filenames and filename.endswith(".mp4"):
+-                wandb.log({f"videos": wandb.Video(f"videos/{run.id}/{filename}")})
++                # wandb.log({f"videos": wandb.Video(f"videos/{run.id}/{filename}")})
++                wandb.log({f"videos": wandb.Video(f"videos/{run.id}/{filename}", format="mp4")})
+                 self.video_filenames.add(filename)
+ 
+     def _on_training_end(self) -> None:
+@@ -47,9 +61,10 @@ class VideoCallback(BaseCallback):
+ 
+ def make_env():
+     env = gym.make(env_name, render_mode="rgb_array")
+-    env = gym.wrappers.FrameStack(env, 5)
++    # env = gym.wrappers.FrameStack(env, 5)
++    gym.wrappers.FrameStackObservation(env, 5)
+     env = gym.wrappers.RecordEpisodeStatistics(env)  # record stats such as returns
+-    env = gym.wrappers.RecordVideo(env, f"videos/{run.id}")
++    # env = gym.wrappers.RecordVideo(env, f"videos/{run.id}")
+     return env
+ 
+ env = DummyVecEnv([make_env])
+@@ -61,6 +76,8 @@ model.learn(
+         model_save_freq=100000,
+         model_save_path=f"models/{run.id}",
+         verbose=1,
+-    ), VideoCallback()],
++    ), 
++    # VideoCallback()
++    ],
+ )
+ run.finish()
+\ No newline at end of file
+diff --git a/train_test/sb3_train_vec.py b/train_test/sb3_train_vec.py
+index 7e80989..6e05267 100644
+--- a/train_test/sb3_train_vec.py
++++ b/train_test/sb3_train_vec.py
+@@ -1,13 +1,25 @@
++import sys
+ import os
+-import gymnasium as gym
++
++# 获取项目根目录（脚本的上级目录）
++script_dir = os.path.dirname(os.path.abspath(__file__))
++project_root = os.path.dirname(script_dir)  # /home/cheng/Desktop/gym-usv
++
++# 强制插入到 sys.path 最前面
++if project_root not in sys.path:
++    sys.path.insert(0, project_root)
++    print(f"[DEBUG] Added {project_root} to sys.path")
++
++# 现在导入 gym_usv
++import gym_usv
+ from stable_baselines3 import PPO, SAC
+ from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
+ import wandb
+ from stable_baselines3.common.callbacks import BaseCallback
+ from stable_baselines3.common.env_util import make_vec_env
+ from stable_baselines3.common.vec_env import VecFrameStack, VecVideoRecorder
+-from gymnasium.wrappers.record_video import capped_cubic_video_schedule
+-import gym_usv
++# from gymnasium.wrappers.record_video import capped_cubic_video_schedule
++import gymnasium as gym
+ from torch import nn
+ from wandb_callback import WandbCallback
+ from config import config_sac, config_ppo

@@ -6,6 +6,16 @@ register(
 )
 
 register(
+    id='usv-asmc-advanced-v0',
+    entry_point='gym_usv.envs.usv_asmc_env_advanced:UsvAsmcEnvAdvanced',
+)
+
+register(
+    id='usv-pid-v0-2thrust',
+    entry_point='gym_usv.envs.usv_pid_env_2thrust:UsvPidEnv2thrust',
+)
+
+register(
     id='usv-pid-v0',
     entry_point='gym_usv.envs:UsvPidEnv'
 )

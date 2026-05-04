@@ -1,0 +1,1 @@
+{"_step":7,"_runtime":26,"rollout/ep_len_mean":3445.5,"_timestamp":1.7746021573501241e+09,"_wandb":{"runtime":26},"train/std":0.049787067,"rollout/ep_rew_mean":1073.4324,"global_step":27564,"time/fps":1726}

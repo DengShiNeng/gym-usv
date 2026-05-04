@@ -1,0 +1,60 @@
+_wandb:
+    value:
+        cli_version: 0.25.1
+        code_path: code/train_test/sb3_train.py
+        e:
+            pr7dxdrqq1rzcxzrl8319ewpko366459:
+                codePath: train_test/sb3_train.py
+                codePathLocal: train_test/sb3_train.py
+                email: 1957821927@qq.com
+                executable: /home/cheng/anaconda3/envs/py/bin/python
+                git:
+                    commit: 97e5b1c9f5f0ec4f382841d75c5fc9d7d59b9561
+                    remote: https://github.com/romi2002/gym-usv.git
+                host: cheng-MIX
+                os: Linux-6.8.0-106-generic-x86_64-with-glibc2.35
+                program: /home/cheng/Desktop/gym-usv/train_test/sb3_train.py
+                python: CPython 3.10.20
+                root: /home/cheng/Desktop/gym-usv
+                startedAt: "2026-03-27T08:40:25.503092Z"
+                writerId: pr7dxdrqq1rzcxzrl8319ewpko366459
+        m: []
+        python_version: 3.10.20
+        t:
+            "1":
+                - 1
+            "2":
+                - 1
+            "3":
+                - 16
+                - 35
+            "4": 3.10.20
+            "5": 0.25.1
+            "12": 0.25.1
+            "13": linux-x86_64
+batch_size:
+    value: 256
+buffer_size:
+    value: 400000
+ent_coef:
+    value: auto
+gamma:
+    value: 0.99
+gradient_steps:
+    value: 8
+learning_rate:
+    value: 0.0001
+learning_starts:
+    value: 50000
+policy_kwargs:
+    value:
+        log_std_init: -3
+        net_arch:
+            - 400
+            - 300
+sde_sample_freq:
+    value: 4
+train_freq:
+    value: 8
+use_sde:
+    value: true
